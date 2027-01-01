@@ -17,10 +17,10 @@
 ## 2. GhostSam App 结构（UI 参考）
 
 - 模块：`GhostSam/app/app`（Kotlin 2.x、AGP 9.3.2、Compose BOM 2026.08.00、Miuix + Material3）。
-- 设计语言：深色底 + 单一青色强调；`ui/theme/Colors.kt` 的 `StatusColors` 以 `(container, content)` 配对管理成功/警告/证明状态；`ui/component/FloatingBottomBar.kt` 是圆角浮岛导航；卡片 20dp 圆角、细描边、无 elevation。
+- 设计语言：深色底 + 单一青色强调；`ui/theme/Colors.kt` 的 `StatusColors` 以 `(container, content)` 配对管理成功/警告/错误状态；`ui/component/FloatingBottomBar.kt` 是圆角浮岛导航；卡片 20dp 圆角、细描边、无 elevation。
 - 业务分层：`data/channel`（Shizuku/ADB/SuDaemon 通道、SELinux 控制、StallGuard）、`data/device`（DeviceMatcher、KernelWindow、SeriesTable、payload 方案）、`data/exploit`（ExploitViewModel、ExploitPack、PayloadScheme、PreflightResolver、RootVerifier）、`data/prefs`（ExploitPrefs、KsudVariant、PayloadProfile）。
 - GhostSam 支持的 KSU 变体：`payloads/ksud/ksud`（snothin/KernelSU `kdp-s26`）与 `ksud-next`（snothin/KernelSU-Next `samsung-lateload`）。
-- RootMySam 的适配：保留其配色/卡片/浮岛导航/日志观感，但去掉 ADB-无线配对等重型依赖，改为 Shizuku 优先的轻量 Runner（本机 UI 只保留 Home/Logs/About 三页）。
+- RootMySam 的适配：保留其配色/卡片/浮岛导航/日志观感，但去掉 ADB-无线配对等重型依赖，改为 Shizuku 优先的轻量 Runner（RootMySam 早期 UI 设计只保留 Home/Logs/About 三页，后扩展为首页/日志/设置/主题/系统工具/终端）。
 
 ## 3. snothin fork vs diabl0w compat（结论）
 
@@ -49,9 +49,8 @@
   sel_open_handle_status/setprocattr/inode_setxattr）改为 `callthru_*`，RKP 下走 `ksu_rkp_get_stub()`；
 - `ksu_selinux_inode_init()` 失败降级为告警；`sucompat`/syscall hook 复用 RKP 分支打桩。
 
-**仍待真机迭代**：`__nocfi` 与 stub 在三星 CFI/BTI/PAC 下的实测；`sucompat` 若需 kprobe 版
-（`SAMSUNG_SUCOMPAT_BYPASS_NR`）可参考 snothin `kdp-s26`；在 DDK `android15-6.6` 编译 LKM 并
-核对 `KSU_EXPECTED_SIZE/HASH`。
+**待后续处理**：`__nocfi` 与 stub 在三星 CFI/BTI/PAC 下的行为需进一步确认；`sucompat` 若需 kprobe 版
+（`SAMSUNG_SUCOMPAT_BYPASS_NR`）可参考 snothin `kdp-s26`；DDK `android15-6.6` 已用于构建补丁 ko（见 `ksu/README.md`）。
 
 ## 5. BakaSU 考察
 

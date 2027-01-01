@@ -24,7 +24,7 @@ RootMySam 的每个 **KernelSU 实现**（设置 → 提权 → KernelSU 实现�
 
 ## 1. weishu 官方 KernelSU 的三星补丁 ko（uapi 7）
 
-源码：`C:\Users\Zeyu\LocalRepo\KernelSU-tiann` 的 `rootmysam-uapi7` 分支（tiann `0225fe2` + 两个提交），
+源码：`https://github.com/AshValkan/KernelSU` 的 `rootmysam-uapi7` 分支（tiann `0225fe2` + 三星兼容层提交），
 等价补丁：`ksu/patches/kernelsu-uapi7-samsung-full.patch`。
 
 ### A. Docker / DDK（与 KernelSU 官方 CI 一致）
@@ -72,7 +72,7 @@ git clone https://github.com/Baka-SU/BakaSU /path/to/BakaSU
 bash ksu/apply-to-bakasu.sh /path/to/BakaSU   # 参考 AshValkan/BakaSU 的 compat 改动（automated 版本以 fork 为准）
 # 用 BakaSU 的 ddk-lkm 工作流（KMI android15-6.6 / arm64）编 kernelsu.ko
 ```
-参考实现：`https://github.com/AshValkan/BakaSU`（main，已适配 + 构建成功）。
+参考实现：`https://github.com/AshValkan/BakaSU`（`main`，含 `kernel/compat/samsung_*` 与 `build-samsung.yml`）。
 ## 3. 设备 profile
 
 `device/sm9370-s9370zcucdzl4/` 是目标机（SM-S9370 / S9370ZCUCDZL4 / 6.6.127-android15-8）的符号表与
