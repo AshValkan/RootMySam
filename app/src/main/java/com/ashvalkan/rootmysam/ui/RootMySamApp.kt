@@ -2,6 +2,21 @@ package com.ashvalkan.rootmysam.ui
 
 import android.content.pm.PackageManager
 import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -36,6 +51,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
@@ -119,63 +135,74 @@ fun RootMySamApp(vm: RootMySamViewModel) {
         LocalDensity provides Density(baseDensity.density * scale, baseDensity.fontScale),
     ) {
         Box(Modifier.fillMaxSize().background(Rm.background)) {
-            val sub = state.subPage
-            if (sub != null) {
-                when (sub) {
-                    SubPage.THEME -> ThemeSettingsScreen(
-                        state = state,
-                        onBack = vm::closeSubPage,
-                        onUpdateSettings = vm::updateSettings,
-                    )
-                    SubPage.TOOLS -> SystemToolsScreen(
-                        channel = vm.channel,
-                        legacy = false,
-                        shizukuReady = state.shizukuReady,
-                        onBack = vm::closeSubPage,
-                        onOpenMore = { vm.openSubPage(SubPage.TOOLS_MORE) },
-                        onOpenTerminal = { vm.openSubPage(SubPage.TERMINAL) },
-                    )
-                    SubPage.TOOLS_MORE -> SystemToolsScreen(
-                        channel = vm.channel,
-                        legacy = true,
-                        shizukuReady = state.shizukuReady,
-                        onBack = { vm.openSubPage(SubPage.TOOLS) },
-                        onOpenMore = null,
-                        onOpenTerminal = { vm.openSubPage(SubPage.TERMINAL) },
-                    )
-                    SubPage.TERMINAL -> TerminalScreen(channel = vm.channel, onBack = vm::closeSubPage)
+            AnimatedContent(
+                targetState = RootNav(state.tab, state.subPage),
+                modifier = Modifier.fillMaxSize().clipToBounds(),
+                transitionSpec = { rootNavTransition() },
+                label = "rootNav",
+            ) { nav ->
+                Box(Modifier.fillMaxSize()) {
+                    val sub = nav.sub
+                    if (sub != null) {
+                        when (sub) {
+                            SubPage.THEME -> ThemeSettingsScreen(
+                                state = state,
+                                onBack = vm::closeSubPage,
+                                onUpdateSettings = vm::updateSettings,
+                            )
+                            SubPage.TOOLS -> SystemToolsScreen(
+                                channel = vm.channel,
+                                legacy = false,
+                                shizukuReady = state.shizukuReady,
+                                onBack = vm::closeSubPage,
+                                onOpenMore = { vm.openSubPage(SubPage.TOOLS_MORE) },
+                                onOpenTerminal = { vm.openSubPage(SubPage.TERMINAL) },
+                            )
+                            SubPage.TOOLS_MORE -> SystemToolsScreen(
+                                channel = vm.channel,
+                                legacy = true,
+                                shizukuReady = state.shizukuReady,
+                                onBack = { vm.openSubPage(SubPage.TOOLS) },
+                                onOpenMore = null,
+                                onOpenTerminal = { vm.openSubPage(SubPage.TERMINAL) },
+                            )
+                            SubPage.TERMINAL -> TerminalScreen(channel = vm.channel, onBack = vm::closeSubPage)
+                        }
+                    } else {
+                        when (nav.tab) {
+                            RootTab.HOME -> HomeScreen(
+                                state = state,
+                                onRun = {
+                                    if (!state.shizukuReady) requestShizuku()
+                                    vm.start()
+                                },
+                                onOpenManager = vm::openManager,
+                                onRequestShizuku = { requestShizuku() },
+                                onToggleSelinux = vm::toggleSelinux,
+                                onTab = vm::selectTab,
+                                onOpenSubPage = vm::openSubPage,
+                            )
+                            RootTab.LOGS -> LogsScreen(
+                                state = state,
+                                onOpenRunLog = vm::openRunLog,
+                                onOpenLiveLog = vm::openLiveLog,
+                                onCloseRunLog = vm::closeRunLog,
+                                onClearHistory = vm::clearHistory,
+                            )
+                            RootTab.SETTINGS -> SettingsScreen(
+                                state = state,
+                                onSelectExploit = vm::selectExploit,
+                                onSelectKsu = vm::selectKsu,
+                                onShowAbout = vm::toggleAbout,
+                                onOpenManager = vm::openManager,
+                                onOpenSubPage = vm::openSubPage,
+                            )
+                        }
+                    }
                 }
-            } else {
-                when (state.tab) {
-                    RootTab.HOME -> HomeScreen(
-                        state = state,
-                        onRun = {
-                            if (!state.shizukuReady) requestShizuku()
-                            vm.start()
-                        },
-                        onOpenManager = vm::openManager,
-                        onRequestShizuku = { requestShizuku() },
-                        onToggleSelinux = vm::toggleSelinux,
-                        onTab = vm::selectTab,
-                        onOpenSubPage = vm::openSubPage,
-                    )
-                    RootTab.LOGS -> LogsScreen(
-                        state = state,
-                        onOpenRunLog = vm::openRunLog,
-                        onOpenLiveLog = vm::openLiveLog,
-                        onCloseRunLog = vm::closeRunLog,
-                        onClearHistory = vm::clearHistory,
-                    )
-                    RootTab.SETTINGS -> SettingsScreen(
-                        state = state,
-                        onSelectExploit = vm::selectExploit,
-                        onSelectKsu = vm::selectKsu,
-                        onShowAbout = vm::toggleAbout,
-                        onOpenManager = vm::openManager,
-                        onOpenSubPage = vm::openSubPage,
-                    )
-                }
+            }
 
+            if (state.subPage == null) {
                 BottomBar(
                     selected = state.tab,
                     floating = state.settings.floatingBar,
@@ -251,6 +278,46 @@ fun RootMySamApp(vm: RootMySamViewModel) {
             },
         )
     }
+}
+
+private data class RootNav(val tab: RootTab, val sub: SubPage?)
+
+private fun navDepth(sub: SubPage?): Int = when (sub) {
+    null -> 0
+    SubPage.THEME, SubPage.TOOLS, SubPage.TERMINAL -> 1
+    SubPage.TOOLS_MORE -> 2
+}
+
+/**
+ * AOSP/Material motion for RootMySam:
+ *  - bottom tab switch: fade-through (outgoing fades/scales out 90 ms, incoming fades/scales in 210 ms)
+ *  - root <-> sub-page and deeper: shared axis X (forward slides from the end, back from the start)
+ */
+private fun AnimatedContentTransitionScope<RootNav>.rootNavTransition(): ContentTransform {
+    val from = initialState
+    val to = targetState
+    val spec: ContentTransform = if (from.sub == null && to.sub == null) {
+        (fadeIn(tween(durationMillis = 210, delayMillis = 90, easing = FastOutSlowInEasing)) +
+            scaleIn(
+                tween(durationMillis = 210, delayMillis = 90, easing = FastOutSlowInEasing),
+                initialScale = 0.96f,
+            ))
+            .togetherWith(
+                fadeOut(tween(durationMillis = 90, easing = LinearEasing)) +
+                    scaleOut(tween(durationMillis = 90, easing = LinearEasing), targetScale = 0.96f),
+            )
+    } else {
+        val forward = navDepth(to.sub) > navDepth(from.sub)
+        val enter: (Int) -> Int = { if (forward) it / 12 else -it / 12 }
+        val exit: (Int) -> Int = { if (forward) -it / 12 else it / 12 }
+        (fadeIn(tween(durationMillis = 210, delayMillis = 90, easing = LinearOutSlowInEasing)) +
+            slideInHorizontally(tween(durationMillis = 300, easing = FastOutSlowInEasing), initialOffsetX = enter))
+            .togetherWith(
+                fadeOut(tween(durationMillis = 90, easing = LinearEasing)) +
+                    slideOutHorizontally(tween(durationMillis = 300, easing = FastOutSlowInEasing), targetOffsetX = exit),
+            )
+    }
+    return spec.using(SizeTransform(clip = false))
 }
 
 @Composable

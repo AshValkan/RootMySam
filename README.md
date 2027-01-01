@@ -2,100 +2,117 @@
 
 <img src="docs/logo.png" width="128" alt="RootMySam logo">
 
-> 面向三星 One UI 9 / Android 15+ 的临时 late-load root 工作台（研究用途）
-> 作者：**Ash Valkan** · fpsfuxi@icloud.com
+> A multi exploit tool for ksu late-load on Galaxy S25 Edge running OneUI 9.0.
+>
+> Author: **Ash Valkan** · fpsfuxi@icloud.com · [简体中文](README_CN.md)
 
-RootMySam 把三条漏洞链（**CVE-2026-99491 / CVE-2026-143204 / CVE-2026-143466**）和两种
-KernelSU 实现（**weishu 官方 KernelSU v3.3.2 · 32767** / **BakaSU v1.0.0 · 35341**，均为 uapi 7）
-收进同一个 Material 3 App；界面参考 **GhostSam**（主题二级页、系统工具 / 终端页、底部导航与预测性返回），
-并可在应用内安装随包的 KernelSU / BakaSU 管理器 APK。
+RootMySam puts three exploit chains (**CVE-2026-99491 / CVE-2026-143204 / CVE-2026-143466**)
+and two KernelSU implementations (**weishu official KernelSU v3.3.2 · 32767** /
+**BakaSU v1.0.0 · 35341**, both uapi 7) into one Material 3 app. The UI follows **GhostSam**
+(theme sub-page, system tools / terminal page, bottom navigation and predictive back), and the
+bundled KernelSU / BakaSU manager APKs can be installed from inside the app.
 
 ```
 RootMySam/
-├── app/                                 Android 应用（Kotlin · Compose Material 3）
+├── app/                                 Android app (Kotlin · Compose Material 3)
 │   └── src/main/
 │       ├── java/com/ashvalkan/rootmysam/
-│       │   ├── AppLang.kt               运行时中英切换（tr(zh,en)）+ 强调色表
-│       │   ├── MainActivity.kt          主题（主题模式 / Monet / 强调色）+ 状态栏明暗
-│       │   ├── RootMySamViewModel.kt    UDF 状态机（设置、子页、管理器、运行）
-│       │   ├── data/DeviceInfo.kt       机型/内核/SELinux/管理器探测
-│       │   ├── data/SystemTools.kt      系统工具清单（三星隐藏菜单 / 更多工具）
-│       │   ├── exploit/ExploitModels.kt 三个 CVE + 两种 KSU 实现
-│       │   ├── exploit/ExploitEngine.kt 驱动就绪 → 暂存 → 漏洞链 → ksud late-load
-│       │   ├── exploit/ManagerHelper.kt 内置管理器 APK 安装 / 打开管理器
-│       │   ├── exploit/ShellChannel.kt  Shizuku / su / 本地 shell 通道
-│       │   └── ui/                      theme · component · screen（Home/Logs/Settings/
-│       │                                ThemeSettings/SystemTools/Terminal）
-│       └── assets/payloads/             漏洞载荷 + KernelSU / BakaSU 管理器和驱动
+│       │   ├── AppLang.kt               runtime zh/en switching (tr(zh,en)) + accent palette
+│       │   ├── MainActivity.kt          theme (mode / Monet / accent) + light-dark system bars
+│       │   ├── RootMySamViewModel.kt    UDF state machine (settings, sub-pages, manager, runs)
+│       │   ├── data/DeviceInfo.kt       model / kernel / SELinux / manager probing
+│       │   ├── data/SystemTools.kt      system tool list (Samsung hidden menus / more tools)
+│       │   ├── exploit/ExploitModels.kt three CVEs + two KSU implementations
+│       │   ├── exploit/ExploitEngine.kt driver staging -> exploit chain -> ksud late-load
+│       │   ├── exploit/ManagerHelper.kt install bundled manager APK / open manager
+│       │   ├── exploit/ShellChannel.kt  Shizuku / su / local shell channel
+│       │   └── ui/                      theme · component · screen (Home/Logs/Settings/
+│       │                                ThemeSettings/SystemTools/Terminal)
+│       └── assets/payloads/             exploit payloads + KernelSU / BakaSU managers & drivers
 ├── ksu/
-│   ├── README.md                        驱动格式、构建与投放说明（weishu / BakaSU）
-│   ├── patches/*.patch                  tiann 主线（uapi 7）+ 三星 KDP/RKP/DEFEX 兼容补丁
-│   ├── apply-to-bakasu.sh               把补丁打到 BakaSU v1.0.0 源码的辅助脚本
-│   └── device/sm9370-s9370zcucdzl4/     目标机符号表（110,978 符号）与 profile
-├── exploit/poc99491-sm9370/             CVE-2026-99491 针对 SM-S9370 重导常量的源码与产物
-├── tools/{build-apk.sh,fix16k.py}       APK 构建管线（16 KB 页对齐 + 签名）与 ELF 重打包
-└── docs/{APK_ANALYSIS.md,logo.png}       参考 APK / GhostSam 结构分析与项目 logo
+│   ├── README.md                        driver format, build & deployment notes (weishu / BakaSU)
+│   ├── patches/*.patch                  tiann mainline (uapi 7) + Samsung KDP/RKP/DEFEX compat
+│   ├── apply-to-bakasu.sh               helper that applies the patch to BakaSU v1.0.0 sources
+│   └── device/sm9370-s9370zcucdzl4/     target symbol table (110,978 symbols) and profile
+├── exploit/poc99491-sm9370/             CVE-2026-99491 sources and binary with SM-S9370 constants
+├── tools/{build-apk.sh,fix16k.py}       APK build pipeline (16 KB alignment + signing) and ELF repack
+└── docs/{APK_ANALYSIS.md,logo.png}      reference APK / GhostSam analysis and project logo
 ```
 
-## 1. 载荷与 KSU 实现
+## 1. Payloads and KSU implementations
 
-| 实现 | 包 / 版本 | 管理器 | 驱动载荷 |
+| Implementation | Package / version | Manager | Driver payload |
 |---|---|---|---|
-| `weishu`（默认） | me.weishu.kernelsu v3.3.2 · 32767（uapi 7） | 随包 `payloads/ksu_official_v332/manager.apk`（官方签名，应用内安装） | 随包 `ksud`（内嵌各 KMI 的 kernelsu.ko）+ `kernelsu.ko`（android15-6.6，含三星兼容层） |
-| `bakasu` | com.resukisu.resukisu v1.0.0 · 35341（uapi 7） | 随包 `payloads/ksu_bakasu_100/manager.apk` | 随包 `kernelsu.ko`（android15-6.6，含三星兼容层）+ `ksud`（取自 BakaSU 管理器 APK） |
+| `weishu` (default) | me.weishu.kernelsu v3.3.2 · 32767 (uapi 7) | bundled `payloads/ksu_official_v332/manager.apk` (official signature, installed in-app) | bundled `ksud` (embeds kernelsu.ko for each KMI) + `kernelsu.ko` (android15-6.6, with Samsung compat) |
+| `bakasu` | com.resukisu.resukisu v1.0.0 · 35341 (uapi 7) | bundled `payloads/ksu_bakasu_100/manager.apk` | bundled `kernelsu.ko` (android15-6.6, with Samsung compat) + `ksud` (taken from the BakaSU manager APK) |
 
-- 每个实现独占 `/data/local/tmp/rootmysam/ksu/<key>/`；缺少驱动时本次运行**直接中止**，不会回退到别的实现。
-- 运行前 `ExploitEngine.stageDriver()` 把该实现的 `ksud` / `kernelsu.ko` 同时暂存为
-  `/data/local/tmp/ksud`、`/data/local/tmp/kernelsu.bin`、`/data/local/tmp/ksu_boot.ko`
-  ——99491 探针 endgame 会按本次 boot 的 kallsyms 回填 `kernelsu.bin` 后写 `ksu_boot.ko`，
-  再 `ksud insmod ksu_boot.ko allow_shell=1`。随后应用再执行 `ksud late-load` 收尾（经 su）。
-- 管理器：`ManagerHelper` 显式调用系统 `PackageInstallerActivity`；同包名不同签名无法覆盖时，
-  对话框会提示先卸载旧管理器。
-- 漏洞链：`CVE-2026-99491`（SM-S9370 重导常量的 `s9370_poc`）·`CVE-2026-143204`
-  （`libuar.so` JNI 优先，回退 `pwn_stage`）·`CVE-2026-143466`（`pwn_stage_143466`）。
+- Each implementation owns `/data/local/tmp/rootmysam/ksu/<key>/`; when its driver is missing the
+  run **stops** instead of falling back to the other implementation.
+- Before running, `ExploitEngine.stageDriver()` stages that implementation's `ksud` / `kernelsu.ko`
+  as `/data/local/tmp/ksud`, `/data/local/tmp/kernelsu.bin` and `/data/local/tmp/ksu_boot.ko`.
+  The 99491 probe endgame resolves symbols against the current boot's kallsyms, rewrites
+  `kernelsu.bin` into `ksu_boot.ko`, then runs `ksud insmod ksu_boot.ko allow_shell=1`; the app
+  finishes with `ksud late-load` through su.
+- Manager: `ManagerHelper` launches the system `PackageInstallerActivity` explicitly; when a
+  same-package install conflicts by signature, the dialog asks to uninstall the old manager first.
+- Exploit chains: `CVE-2026-99491` (`s9370_poc` with constants re-derived for SM-S9370),
+  `CVE-2026-143204` (`libuar.so` JNI first, `pwn_stage` fallback) and `CVE-2026-143466`
+  (`pwn_stage_143466`).
 
-## 2. 内核驱动：三星 KDP/RKP/DEFEX
+## 2. Kernel driver: Samsung KDP / RKP / DEFEX
 
-目标机 SM-S9370 / `6.6.127-android15-8-pf6bcb69-abogkiS9370ZCUCDZL4-4k` 同时启用
-KDP（`prepare_ro_creds` 等）、RKP（`rkp_started`）、DEFEX（`task_defex_enforce`）。
-未打补丁的官方 / BakaSU ko 缺少对应适配，在此类内核上无法正常工作（可能触发内核 panic）。
-兼容层实现位于 `compat/samsung_kdp.*`、`compat/samsung_defex.*`、`compat/samsung_rkp.*`：
+The target device SM-S9370 / `6.6.127-android15-8-pf6bcb69-abogkiS9370ZCUCDZL4-4k` enables
+KDP (`prepare_ro_creds` etc.), RKP (`rkp_started`) and DEFEX (`task_defex_enforce`).
+Stock official / BakaSU ko builds lack the corresponding adaptations and cannot work on such
+kernels (they may panic). The compat layer lives in `compat/samsung_kdp.*`,
+`compat/samsung_defex.*` and `compat/samsung_rkp.*`:
 
-- **KDP**：cred 为只读对象。通过 `prepare_ro_creds(KDP_COPY_CREDS)` 生成只读 cred，
-  `rcu_assign_pointer` 同时替换 `cred`/`real_cred`，再 `kdp_assign_pgd()` 重建页表；
-  配套 `ksu_put_cred()` 走 `kdp_usecount_dec_and_test()`。
-- **RKP**：拦截对内核 text / 只读指针槽的写入。`ksu_patch_text()` 在 RKP 开启且补丁长度为指针时
-  改为 arm64 指令级分支打桩：跳过函数入口的 BTI/PAC 前导，在 `fn+preamble` 写 `B 新函数`，
-  并在执行页放置 16 字节 stub（KCFI hash、landing pad、被替换指令、回跳），支持回滚；
-  `selinux_hide` 的回调调用改走 `ksu_rkp_get_stub()` 返回的 stub，避免重新进入被钩住的函数入口。
-- **DEFEX**：以 kprobe 挂 `task_defex_enforce`，仅放行 KSU 受信任务与 uid 0 的 KSU 域任务，
-  并同步 `get_task_creds` / `set_task_creds`；不改写内核 text。
-- `syscall_hook_manager.c` 使用 tracepoint 回调传入的 `regs`（A065 修复）。
+- **KDP**: creds are read-only. A read-only credential is produced with
+  `prepare_ro_creds(KDP_COPY_CREDS)`, installed with `rcu_assign_pointer` on both `cred` and
+  `real_cred`, then `kdp_assign_pgd()` rebuilds the page tables. `ksu_put_cred()` releases it via
+  `kdp_usecount_dec_and_test()`.
+- **RKP**: traps writes to kernel text and read-only pointer slots. When RKP is active and the
+  patched length equals a pointer, `ksu_patch_text()` switches to an arm64 branch stub: skip the
+  BTI/PAC preamble, write `B new_fn` at `fn+preamble`, and place a 16-byte stub in an executable
+  page (KCFI hash, landing pad, displaced instruction, branch back); sites can be rolled back.
+  `selinux_hide` callbacks route calls through the stub returned by `ksu_rkp_get_stub()` so the
+  patched function entry is not re-entered.
+- **DEFEX**: a kprobe on `task_defex_enforce` lets only the KSU-trusted task and uid-0 KSU-domain
+  tasks through, and mirrors credentials through `get_task_creds` / `set_task_creds`; no kernel
+  text is modified.
+- `syscall_hook_manager.c` uses the `regs` passed by the tracepoint callback (A065 fix).
 
-补丁与来源：
+Patches and sources:
 
-- 补丁：`ksu/patches/kernelsu-uapi7-samsung-full.patch`（tiann `0225fe2` 基线）及 `…-compat.patch`、`…-rkp.patch`；
-- KernelSU：`https://github.com/AshValkan/KernelSU`（分支 `rootmysam-uapi7`）；
-- BakaSU：`https://github.com/AshValkan/BakaSU`（`main`，包含 `kernel/compat/samsung_*` 与 `build-samsung.yml`）；
-- 两个实现的补丁版 `kernelsu.ko` 均已随包内置（见上表），构建步骤见 `ksu/README.md`。
+- Patches: `ksu/patches/kernelsu-uapi7-samsung-full.patch` (against tiann `0225fe2`),
+  `…-compat.patch`, `…-rkp.patch`;
+- KernelSU: `https://github.com/AshValkan/KernelSU` (branch `rootmysam-uapi7`);
+- BakaSU: `https://github.com/AshValkan/BakaSU` (`main`, with `kernel/compat/samsung_*` and
+  `build-samsung.yml`);
+- The patched `kernelsu.ko` for both implementations ships with the app (see the table above);
+  build steps are documented in `ksu/README.md`.
 
-## 3. 目标内核与设备 profile
+## 3. Target kernel and device profile
 
-- 内核 `6.6.127-android15-8-pf6bcb69-abogkiS9370ZCUCDZL4-4k`（2026-12-14 编译，KMI `android15-6.6`），
-  boot v4、内核位于 `@0x1000`（39,115,264 B），由 `boot_b.img` 提取。
-- 使用 `vmlinux-to-elf` 由镜像内 kallsyms 重建 110,978 个符号；profile 与符号表在
-  `ksu/device/sm9370-s9370zcucdzl4/`，App 首页自动匹配 `SM-S9370 · 内置包`。
-- CVE-2026-99491 相对 S936 目标只有 3 个地址需按该镜像重建的 ELF 重导（`SITE_SLIDE_INPUT`、`site_ro`、
-  defex features），源码与推导记录在 `exploit/poc99491-sm9370/`（`DERIVATION.md`）。
+- Kernel `6.6.127-android15-8-pf6bcb69-abogkiS9370ZCUCDZL4-4k` (built 2026-12-14, KMI
+  `android15-6.6`), boot header v4, kernel at `@0x1000` (39,115,264 B), extracted from `boot_b.img`.
+- 110,978 symbols were recovered from the in-image kallsyms with `vmlinux-to-elf`; the profile and
+  symbol table live in `ksu/device/sm9370-s9370zcucdzl4/`, and the app matches `SM-S9370 · bundled profile` (localized on the home screen)
+  on the home screen.
+- Compared with the S936 target, CVE-2026-99491 only needs 3 addresses re-derived from this
+  image's ELF (`SITE_SLIDE_INPUT`, `site_ro`, defex features); sources and derivation notes are
+  in `exploit/poc99491-sm9370/` (`DERIVATION.md`).
 
-## 4. 已知限制
+## 4. Known limitations
 
-- 三星内核必须使用带 KDP/RKP/DEFEX 兼容层的 ko；官方原版 ko 与未打补丁的 BakaSU ko 不适用。
-- 143204 / 143466 载荷来自其他机型构建（`libuar.so` 面向 SM-S9380 6.6.127），尚未针对
-  SM-S9370 适配；99491 使用按 SM-S9370 重导常量的 `s9370_poc`。
-- 仅研究用途；临时 root，重启失效。运行失败可能使 SELinux 停留 Permissive，重启恢复。
+- Samsung kernels need a ko built with the KDP/RKP/DEFEX compat layer; stock official ko and the
+  unpatched BakaSU ko do not apply.
+- The 143204 / 143466 payloads come from other device builds (`libuar.so` targets SM-S9380
+  6.6.127) and are not yet adapted to SM-S9370; 99491 uses `s9370_poc` with SM-S9370 constants.
+- Research use only; root is temporary and lost on reboot. A failed run may leave SELinux in
+  Permissive — reboot to restore it.
 
-## 5. 许可
+## 5. License
 
-项目以 **AGPL-3.0** 发布，全文见 `LICENSE`；随包第三方二进制与组件的许可见 `NOTICE`
-及各上游仓库（KernelSU、BakaSU、GhostSam、Shizuku 等）。
+Released under **AGPL-3.0**, full text in `LICENSE`; bundled third-party binaries and components
+are covered by `NOTICE` and their upstream repositories (KernelSU, BakaSU, GhostSam, Shizuku, etc.).
