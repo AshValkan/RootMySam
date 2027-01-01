@@ -4,7 +4,7 @@
 
 > A multi exploit tool for ksu late-load on Galaxy S25 Edge running OneUI 9.0.
 >
-> Author: **Ash Valkan** · fpsfuxi@icloud.com · [简体中文](README_CN.md)
+> README · [简体中文](README_CN.md)
 
 RootMySam puts three exploit chains (**CVE-2026-99491 / CVE-2026-143204 / CVE-2026-143466**)
 and two KernelSU implementations (**weishu official KernelSU v3.3.2 · 32767** /
