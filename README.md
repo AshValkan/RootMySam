@@ -1,5 +1,7 @@
 # RootMySam
 
+<img src="docs/logo.png" width="128" alt="RootMySam logo">
+
 > 面向三星 One UI 9 / Android 15+ 的临时 late-load root 工作台（研究用途）
 > 作者：**Ash Valkan** · fpsfuxi@icloud.com
 
@@ -32,7 +34,7 @@ RootMySam/
 │   └── device/sm9370-s9370zcucdzl4/     目标机符号表（110,978 符号）与 profile
 ├── exploit/poc99491-sm9370/             CVE-2026-99491 针对 SM-S9370 重导常量的源码与产物
 ├── tools/{build-apk.sh,fix16k.py}       APK 构建管线（16 KB 页对齐 + 签名）与 ELF 重打包
-└── docs/APK_ANALYSIS.md                 参考 APK 与 GhostSam 的结构分析
+└── docs/{APK_ANALYSIS.md,logo.png}       参考 APK / GhostSam 结构分析与项目 logo
 ```
 
 ## 1. 载荷与 KSU 实现

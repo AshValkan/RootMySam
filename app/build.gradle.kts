@@ -32,6 +32,13 @@ android {
             keyAlias = "rootmysam"
             keyPassword = "rootmysam"
         }
+        create("release") {
+            // Same project keystore as debug so release builds can upgrade debug installs in place.
+            storeFile = rootProject.file("keystore/debug.keystore")
+            storePassword = "rootmysam"
+            keyAlias = "rootmysam"
+            keyPassword = "rootmysam"
+        }
     }
 
     buildTypes {
@@ -40,6 +47,7 @@ android {
             isMinifyEnabled = false
         }
         release {
+            signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
@@ -63,6 +71,13 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    lint {
+        // lintVitalRelease crashes in PrivateApiDetector on the bundled JDK 26 parser;
+        // release packaging does not depend on lint results here.
+        checkReleaseBuilds = false
+        abortOnError = false
     }
 }
 

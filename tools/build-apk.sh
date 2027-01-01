@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# Build RootMySam debug APK with 16 KB page alignment:
-#   1. gradle assembleDebug (uses keystore/debug.keystore)
-#   2. zipalign -P 16  (16 KB page alignment for uncompressed native libs)
+# Build RootMySam APKs with 16 KB page alignment:
+#   1. gradle assemble<Debug|Release> (signing key: keystore/debug.keystore)
+#   2. zipalign -P 16  (16 KB zip alignment for uncompressed native libs)
 #   3. apksigner re-sign (zipalign invalidates the v2 signature)
+#
+# Usage: bash tools/build-apk.sh [debug|release|all]   (default: all)
 #
 # Environment (no machine-specific defaults baked in):
 #   ANDROID_HOME or ANDROID_SDK_ROOT  Android SDK root (required)
@@ -10,6 +12,9 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$HERE"
+
+MODE="${1:-all}"
+case "$MODE" in debug|release|all) ;; *) echo "usage: $0 [debug|release|all]" >&2; exit 2 ;; esac
 
 SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
 if [ -z "$SDK" ]; then
@@ -30,24 +35,37 @@ else
   echo "No JDK found: set JAVA_HOME or put java on PATH" >&2
   exit 1
 fi
+
 ZIPALIGN="$BT/zipalign"
 [ -x "$ZIPALIGN" ] || ZIPALIGN="$BT/zipalign.exe"
 APKSIGNER_JAR="$BT/lib/apksigner.jar"
 
-./gradlew :app:assembleDebug --console=plain
-
-IN="app/build/outputs/apk/debug/app-debug.apk"
-ALIGNED="app/build/outputs/apk/debug/app-debug-aligned.apk"
 VER="$(grep -E "^versionName=" version.properties | cut -d= -f2 | tr -d "\r")"
-OUT="dist/RootMySam-${VER}-debug.apk"
 mkdir -p dist
 
-"$ZIPALIGN" -f -P 16 4096 "$IN" "$ALIGNED"
-"$JAVA" -jar "$APKSIGNER_JAR" sign \
-    --ks keystore/debug.keystore --ks-pass pass:rootmysam \
-    --key-pass pass:rootmysam --ks-key-alias rootmysam \
-    --out "$OUT" "$ALIGNED"
+build_variant() {
+  local variant="$1" cap in out aligned
+  cap="$(tr '[:lower:]' '[:upper:]' <<< "${variant:0:1}")${variant:1}"
+  in="app/build/outputs/apk/$variant/app-$variant.apk"
+  aligned="app/build/outputs/apk/$variant/app-$variant-aligned.apk"
+  out="dist/RootMySam-${VER}-${variant}.apk"
 
-"$ZIPALIGN" -c -P 16 4096 "$OUT"
-"$JAVA" -jar "$APKSIGNER_JAR" verify --print-certs "$OUT" | head -4
-echo "OK -> $OUT"
+  ./gradlew ":app:assemble${cap}" --console=plain
+
+  "$ZIPALIGN" -f -P 16 4096 "$in" "$aligned"
+  "$JAVA" -jar "$APKSIGNER_JAR" sign \
+      --ks keystore/debug.keystore --ks-pass pass:rootmysam \
+      --key-pass pass:rootmysam --ks-key-alias rootmysam \
+      --out "$out" "$aligned"
+
+  "$ZIPALIGN" -c -P 16 4096 "$out"
+  "$JAVA" -jar "$APKSIGNER_JAR" verify --print-certs "$out" | head -4
+  echo "OK -> $out"
+}
+
+if [ "$MODE" = "all" ]; then
+  build_variant debug
+  build_variant release
+else
+  build_variant "$MODE"
+fi

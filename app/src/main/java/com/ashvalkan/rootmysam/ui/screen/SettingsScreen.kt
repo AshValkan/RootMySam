@@ -2,6 +2,7 @@
 
 package com.ashvalkan.rootmysam.ui.screen
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.AlertDialog
@@ -24,13 +26,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ashvalkan.rootmysam.AppLang
 import com.ashvalkan.rootmysam.BuildConfig
+import com.ashvalkan.rootmysam.R
 import com.ashvalkan.rootmysam.RootUiState
 import com.ashvalkan.rootmysam.SubPage
 import com.ashvalkan.rootmysam.exploit.ExploitId
@@ -204,6 +209,14 @@ fun SettingsScreen(
             title = { Text("RootMySam v${BuildConfig.VERSION_NAME}", color = Rm.onBackground) },
             text = {
                 Column {
+                    Image(
+                        painter = painterResource(R.drawable.logo),
+                        contentDescription = null,
+                        modifier = Modifier
+                            .size(64.dp)
+                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)),
+                    )
+                    Spacer(Modifier.height(10.dp))
                     Text(tr("作者：Ash Valkan", "Author: Ash Valkan"), color = Rm.onBackground, fontSize = 14.sp)
                     Text(
                         "fpsfuxi@icloud.com",
