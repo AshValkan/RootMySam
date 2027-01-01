@@ -1,0 +1,62 @@
+{
+  "profile_id": "sm9370-s9370zcucdzl4",
+  "device": "Galaxy S25 Edge (SM-S9370)",
+  "model_family": "SM-S937x",
+  "build_fingerprint_hint": "S9370ZCUCDZL4",
+  "kernel_release": "6.6.127-android15-8-pf6bcb69-abogkiS9370ZCUCDZL4-4k",
+  "kernel_commit": "pf6bcb69",
+  "kmi": "android15-6.6",
+  "built": "Mon Dec 14 09:32:15 UTC 2026",
+  "image": "boot_b.img (Android boot header v4, header_size 1584, kernel @0x1000, kernel_size 39115264)",
+  "symbols_base": "ffffffc080000000 (link-time; KASLR slides at boot)",
+  "mitigations": {
+    "kdp": true,
+    "rkp": true,
+    "defex": true
+  },
+  "requirements": {
+    "ksu_selinux_hook": "kprobe/kretprobe (RKP active)",
+    "ksu_creds": "prepare_ro_creds + kdp_assign_pgd",
+    "defex": "kprobe task_defex_enforce"
+  },
+  "symbols": {
+    "prepare_ro_creds": "0xffffffc080deacf8",
+    "kdp_assign_pgd": "0xffffffc080deb144",
+    "kdp_usecount_dec_and_test": "0xffffffc080dea8b0",
+    "kdp_usecount_inc": "0xffffffc080dea6a0",
+    "inc_rlimit_ucounts": "0xffffffc0800e8c1c",
+    "dec_rlimit_ucounts": "0xffffffc0800e8cb0",
+    "task_defex_enforce": "0xffffffc08072bf4c",
+    "task_defex_user_exec": "0xffffffc08072d76c",
+    "get_task_creds": "0xffffffc080730350",
+    "set_task_creds": "0xffffffc0807304dc",
+    "rkp_started": "0xffffffc081846000",
+    "rkp_init": "0xffffffc081f32a9c",
+    "rkp_ro_alloc_phys_for_text": "0xffffffc080dea29c",
+    "is_rkp_ro_buffer": "0xffffffc080dea3d0",
+    "selinux_setprocattr": "0xffffffc080706038",
+    "selinux_inode_setxattr": "0xffffffc080702cd0",
+    "selinux_state": "0xffffffc0825a0810",
+    "sys_call_table": "0xffffffc0811a0cd0",
+    "kallsyms_lookup_name": "0xffffffc0801aafa0",
+    "commit_creds": "0xffffffc0800e4f44",
+    "init_cred": "0xffffffc082360788",
+    "init_task": "0xffffffc08234e2c0",
+    "sprint_symbol": "0xffffffc0801abed8",
+    "aarch64_insn_patch_text": "0xffffffc08116ce20",
+    "aarch64_insn_write": "0xffffffc08116cb84",
+    "module_alloc": "0xffffffc08002f8d8"
+  },
+  "exploit_constants_cve_2026_99491": {
+    "SITE_SLIDE_INPUT": "0xffffffc080bc4ec0",
+    "SITE_CRED": "0xffffffc0800e49c8",
+    "SITE_PARANOID": "0xffffffc08233b3b4",
+    "site_ro_prepare_ro_creds": "0xffffffc080deada8",
+    "defex_features": "0xffffffc081811a34",
+    "perf_event_mlock": "0xffffffc08233b3b8",
+    "kptr_restrict": "0xffffffc08234bcf8",
+    "selinux_state": "0xffffffc0825a0810",
+    "creds_fast_hash": "0xffffffc082624f80",
+    "note": "derived by disassembly of vmlinux_s25edge.elf; S936-identical constants listed unchanged"
+  }
+}

@@ -1,0 +1,24 @@
+RootMySam
+Copyright (C) 2027 Ash Valkan <fpsfuxi@icloud.com>
+
+RootMySam is a research-oriented front end that combines third-party exploit chains
+with KernelSU-compatible drivers. Third-party provenance:
+
+- GhostSam (https://github.com/snothin/GhostSam) — Apache-2.0
+  UI layout reference and Material 3 console styling inspiration.
+- snothin/KernelSU (kdp-s26) and snothin/KernelSU-Next (samsung-lateload) — GPL-2.0
+  Samsung KDP/DEFEX and kprobe-first compatibility layer design; samsung_kdp.c and
+  samsung_defex.c in KernelSU-tiann rootmysam-uapi7 are ports derived from their work.
+- diabl0w/KernelSU (Samsung compat) — GPL-2.0
+  KDP RO-cred strategy and the A065 syscall_hook_manager regs fix.
+- tiann/KernelSU — GPL-2.0-only (kernel/uapi), GPL-3.0-or-later (rest)
+  uapi 7 base for the Samsung compatibility patch.
+- Baka-SU/BakaSU — GPL-2.0 (kernel/uapi) / GPL-3.0-or-later (rest)
+  multi-manager KernelSU downstream (v1.0.0, build 35341).
+- V4bel/UAR, xplicit-dev/RebirthRoot, Mrqjj/uar-CVE-2026-143204, diabl0w/DFRoot —
+  exploit research and reference payloads for CVE-2026-143204 / CVE-2026-143466 /
+  CVE-2026-99491 research PoCs. Payload binaries included in app assets originate from
+  these projects and/or the user-supplied reference APKs.
+
+The bundled payloads are device/firmware specific research binaries provided
+as-is, without warranty. Use only on devices you own or are authorised to test.
