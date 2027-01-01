@@ -52,13 +52,13 @@ build_variant() {
 
   ./gradlew ":app:assemble${cap}" --console=plain
 
-  "$ZIPALIGN" -f -P 16 4096 "$in" "$aligned"
+  "$ZIPALIGN" -f -P 16 4 "$in" "$aligned"
   "$JAVA" -jar "$APKSIGNER_JAR" sign \
       --ks keystore/debug.keystore --ks-pass pass:rootmysam \
       --key-pass pass:rootmysam --ks-key-alias rootmysam \
       --out "$out" "$aligned"
 
-  "$ZIPALIGN" -c -P 16 4096 "$out"
+  "$ZIPALIGN" -c -P 16 4 "$out"
   "$JAVA" -jar "$APKSIGNER_JAR" verify --print-certs "$out" | head -4
   echo "OK -> $out"
 }
