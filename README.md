@@ -118,6 +118,16 @@ libandroidx.graphics.path.so` 重打包为 16 KB 段对齐；`zipalign -c -P 16`
     dmesg 依次出现 `Samsung KDP task-scoped credential and native PGD path enabled`、`Samsung DEFEX credential synchronization and KSU-task bypass enabled`、`Samsung RKP detected`。
   - 官方 KernelSU 管理器 v3.3.2 显示「工作中 [越狱模式] / 版本 32792-7 / LKM / 强制 SELinux」；本 App 首页显示「KernelSU 已启用 · su · u:r:ksu:s0 · 管理器 v3.3.2」。
   - 产物副本：`ksu/build/android15-6.6_kernelsu.ko`。
+- **BakaSU v1.0.0 补丁版 ko 构建并真机验证通过（同一晚）**：
+  - fork `AshValkan/BakaSU`，新增 `kernel/compat/samsung_{kdp,defex,rkp}.*`、`build-samsung.yml`（DDK android15-6.6 / arm64），
+    Kbuild 增加 `CONFIG_ARM64` 时强制 `KSU_SAMSUNG_KDP/DEFEX`，`selinux_hide_auto.c` 改用 `ksu_samsung_callthru()` 走 stub、
+    `commit_creds`→`ksu_samsung_kdp_commit_creds`；syscall hook 采用 tracepoint 的 `regs`。
+  - 构建产物 `ksu/build/bakasu/android15-6.6_kernelsu.ko`（474,408 B，sha256 `df215e9d…a187ff2`，vermagic `6.6.127-4k-g46a034eca005-dirty`）；
+    `ksud` 取自 BakaSU 管理器内 `lib/arm64-v8a/libksud.so`。
+  - 真机（重启后重新用 99491 探针以 shell 身份运行）：`kernelsu 241664 0 - Live`，`su -c id` = `uid=0 … u:r:ksu:s0`，
+    SELinux Enforcing；dmesg 显示 KDP/DEFEX/RKP 三项启用，BakaSU 内核版本 `35368 v1.0.0-182631f2@BakaSU`；
+    BakaSU 内核识别管理器 `com.resukisu.resukisu`（is_manager: 1、Crowning manager，signature_index=0）与 `me.weishu.kernelsu`。
+  - 远端仓库：`https://github.com/AshValkan/RootMySam`（AGPL-3.0）、`AshValkan/KernelSU`（`rootmysam-uapi7`）、`AshValkan/BakaSU`（`main`）。
 ## 7. 已知限制
 
 - 三星内核必须用补丁版 ko（见上）；官方原版 / 未打补丁的 BakaSU ko 不可用（实测 panic）。
