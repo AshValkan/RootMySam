@@ -12,14 +12,14 @@ import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -48,8 +48,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.Modifier
@@ -75,6 +78,7 @@ import com.ashvalkan.rootmysam.ui.screen.SystemToolsScreen
 import com.ashvalkan.rootmysam.ui.screen.TerminalScreen
 import com.ashvalkan.rootmysam.ui.screen.ThemeSettingsScreen
 import com.ashvalkan.rootmysam.ui.theme.Rm
+import kotlinx.coroutines.launch
 import rikka.shizuku.Shizuku
 
 private const val SHIZUKU_PERMISSION_REQUEST = 4601
@@ -92,6 +96,27 @@ fun RootMySamApp(vm: RootMySamViewModel) {
     val state by vm.state.collectAsStateWithLifecycle()
     val baseDensity = LocalDensity.current
     val scale = state.settings.pageScale.coerceIn(0.8f, 1.1f)
+
+    // Top-level pages (Home / Logs / Settings) live in a horizontal pager so they can be
+    // swiped between; bottom-bar clicks animate the pager (420 ms tween).
+    val initialTabIndex = RootTab.entries.indexOf(state.tab).coerceAtLeast(0)
+    val pagerState = rememberPagerState(initialPage = initialTabIndex) { RootTab.entries.size }
+    val currentTab by rememberUpdatedState(state.tab)
+    LaunchedEffect(state.tab) {
+        val target = RootTab.entries.indexOf(state.tab)
+        if (target >= 0 && pagerState.settledPage != target) {
+            pagerState.animateScrollToPage(
+                page = target,
+                animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
+            )
+        }
+    }
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.settledPage }.collect { page ->
+            val tab = RootTab.entries.getOrNull(page) ?: return@collect
+            if (tab != currentTab) vm.selectTab(tab)
+        }
+    }
 
     fun requestShizuku() {
         runCatching {
@@ -136,13 +161,12 @@ fun RootMySamApp(vm: RootMySamViewModel) {
     ) {
         Box(Modifier.fillMaxSize().background(Rm.background)) {
             AnimatedContent(
-                targetState = RootNav(state.tab, state.subPage),
+                targetState = state.subPage,
                 modifier = Modifier.fillMaxSize().clipToBounds(),
                 transitionSpec = { rootNavTransition() },
                 label = "rootNav",
-            ) { nav ->
+            ) { sub ->
                 Box(Modifier.fillMaxSize()) {
-                    val sub = nav.sub
                     if (sub != null) {
                         when (sub) {
                             SubPage.THEME -> ThemeSettingsScreen(
@@ -169,34 +193,40 @@ fun RootMySamApp(vm: RootMySamViewModel) {
                             SubPage.TERMINAL -> TerminalScreen(channel = vm.channel, onBack = vm::closeSubPage)
                         }
                     } else {
-                        when (nav.tab) {
-                            RootTab.HOME -> HomeScreen(
-                                state = state,
-                                onRun = {
-                                    if (!state.shizukuReady) requestShizuku()
-                                    vm.start()
-                                },
-                                onOpenManager = vm::openManager,
-                                onRequestShizuku = { requestShizuku() },
-                                onToggleSelinux = vm::toggleSelinux,
-                                onTab = vm::selectTab,
-                                onOpenSubPage = vm::openSubPage,
-                            )
-                            RootTab.LOGS -> LogsScreen(
-                                state = state,
-                                onOpenRunLog = vm::openRunLog,
-                                onOpenLiveLog = vm::openLiveLog,
-                                onCloseRunLog = vm::closeRunLog,
-                                onClearHistory = vm::clearHistory,
-                            )
-                            RootTab.SETTINGS -> SettingsScreen(
-                                state = state,
-                                onSelectExploit = vm::selectExploit,
-                                onSelectKsu = vm::selectKsu,
-                                onShowAbout = vm::toggleAbout,
-                                onOpenManager = vm::openManager,
-                                onOpenSubPage = vm::openSubPage,
-                            )
+                        HorizontalPager(
+                            state = pagerState,
+                            modifier = Modifier.fillMaxSize(),
+                            key = { RootTab.entries[it].name },
+                        ) { page ->
+                            when (RootTab.entries[page]) {
+                                RootTab.HOME -> HomeScreen(
+                                    state = state,
+                                    onRun = {
+                                        if (!state.shizukuReady) requestShizuku()
+                                        vm.start()
+                                    },
+                                    onOpenManager = vm::openManager,
+                                    onRequestShizuku = { requestShizuku() },
+                                    onToggleSelinux = vm::toggleSelinux,
+                                    onTab = vm::selectTab,
+                                    onOpenSubPage = vm::openSubPage,
+                                )
+                                RootTab.LOGS -> LogsScreen(
+                                    state = state,
+                                    onOpenRunLog = vm::openRunLog,
+                                    onOpenLiveLog = vm::openLiveLog,
+                                    onCloseRunLog = vm::closeRunLog,
+                                    onClearHistory = vm::clearHistory,
+                                )
+                                RootTab.SETTINGS -> SettingsScreen(
+                                    state = state,
+                                    onSelectExploit = vm::selectExploit,
+                                    onSelectKsu = vm::selectKsu,
+                                    onShowAbout = vm::toggleAbout,
+                                    onOpenManager = vm::openManager,
+                                    onOpenSubPage = vm::openSubPage,
+                                )
+                            }
                         }
                     }
                 }
@@ -280,8 +310,6 @@ fun RootMySamApp(vm: RootMySamViewModel) {
     }
 }
 
-private data class RootNav(val tab: RootTab, val sub: SubPage?)
-
 private fun navDepth(sub: SubPage?): Int = when (sub) {
     null -> 0
     SubPage.THEME, SubPage.TOOLS, SubPage.TERMINAL -> 1
@@ -289,35 +317,21 @@ private fun navDepth(sub: SubPage?): Int = when (sub) {
 }
 
 /**
- * AOSP/Material motion for RootMySam:
- *  - bottom tab switch: fade-through (outgoing fades/scales out 90 ms, incoming fades/scales in 210 ms)
- *  - root <-> sub-page and deeper: shared axis X (forward slides from the end, back from the start)
+ * AOSP/Material shared-axis X for root <-> sub-page navigation (forward enters from the end,
+ * back from the start). Tab switching is handled by the horizontal pager; all fade durations
+ * here are doubled relative to the earlier values (-30% of 180/420/600 ms -> 126/294/420 ms).
  */
-private fun AnimatedContentTransitionScope<RootNav>.rootNavTransition(): ContentTransform {
-    val from = initialState
-    val to = targetState
-    val spec: ContentTransform = if (from.sub == null && to.sub == null) {
-        (fadeIn(tween(durationMillis = 210, delayMillis = 90, easing = FastOutSlowInEasing)) +
-            scaleIn(
-                tween(durationMillis = 210, delayMillis = 90, easing = FastOutSlowInEasing),
-                initialScale = 0.96f,
-            ))
-            .togetherWith(
-                fadeOut(tween(durationMillis = 90, easing = LinearEasing)) +
-                    scaleOut(tween(durationMillis = 90, easing = LinearEasing), targetScale = 0.96f),
-            )
-    } else {
-        val forward = navDepth(to.sub) > navDepth(from.sub)
-        val enter: (Int) -> Int = { if (forward) it / 12 else -it / 12 }
-        val exit: (Int) -> Int = { if (forward) -it / 12 else it / 12 }
-        (fadeIn(tween(durationMillis = 210, delayMillis = 90, easing = LinearOutSlowInEasing)) +
-            slideInHorizontally(tween(durationMillis = 300, easing = FastOutSlowInEasing), initialOffsetX = enter))
-            .togetherWith(
-                fadeOut(tween(durationMillis = 90, easing = LinearEasing)) +
-                    slideOutHorizontally(tween(durationMillis = 300, easing = FastOutSlowInEasing), targetOffsetX = exit),
-            )
-    }
-    return spec.using(SizeTransform(clip = false))
+private fun AnimatedContentTransitionScope<SubPage?>.rootNavTransition(): ContentTransform {
+    val forward = navDepth(targetState) > navDepth(initialState)
+    val enter: (Int) -> Int = { if (forward) it / 12 else -it / 12 }
+    val exit: (Int) -> Int = { if (forward) -it / 12 else it / 12 }
+    return (fadeIn(tween(durationMillis = 294, delayMillis = 126, easing = LinearOutSlowInEasing)) +
+        slideInHorizontally(tween(durationMillis = 420, easing = FastOutSlowInEasing), initialOffsetX = enter))
+        .togetherWith(
+            fadeOut(tween(durationMillis = 126, easing = LinearEasing)) +
+                slideOutHorizontally(tween(durationMillis = 420, easing = FastOutSlowInEasing), targetOffsetX = exit),
+        )
+        .using(SizeTransform(clip = false))
 }
 
 @Composable
