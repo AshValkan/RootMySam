@@ -1,5 +1,5 @@
 diff --git a/kernel/Kbuild b/kernel/Kbuild
-index 67075a0..25a32ce 100644
+index 67075a0..02f381b 100644
 --- a/kernel/Kbuild
 +++ b/kernel/Kbuild
 @@ -1,5 +1,10 @@
@@ -13,19 +13,20 @@ index 67075a0..25a32ce 100644
  kernelsu-objs += feature/kernel_umount.o
  kernelsu-objs += feature/module_blacklist.o
  kernelsu-objs += feature/sulog.o
-@@ -72,6 +77,12 @@ endif
- ifeq ($(CONFIG_KSU_X86_PATCH_SYSCALL_DISPATCHER),y)
- ccflags-y += -DCONFIG_KSU_X86_PATCH_SYSCALL_DISPATCHER=1
+@@ -74,6 +79,13 @@ ccflags-y += -DCONFIG_KSU_X86_PATCH_SYSCALL_DISPATCHER=1
  endif
-+ifeq ($(CONFIG_KSU_SAMSUNG_KDP),y)
-+ccflags-y += -DCONFIG_KSU_SAMSUNG_KDP=1
-+endif
-+ifeq ($(CONFIG_KSU_SAMSUNG_DEFEX),y)
-+ccflags-y += -DCONFIG_KSU_SAMSUNG_DEFEX=1
-+endif
  endif
  
++# RootMySam: LKM builds have no KSU Kconfig symbols, so the Samsung compatibility
++# layer is always compiled in for arm64 and enabled at runtime by probing the
++# vendor symbols (prepare_ro_creds / task_defex_enforce / rkp_started).
++ifeq ($(CONFIG_ARM64),y)
++ccflags-y += -DCONFIG_KSU_SAMSUNG_KDP=1 -DCONFIG_KSU_SAMSUNG_DEFEX=1
++endif
++
  ccflags-y += -I$(srctree)/security/selinux -I$(srctree)/security/selinux/include
+ ccflags-y += -I$(objtree)/security/selinux -include $(srctree)/include/uapi/asm-generic/errno.h
+ 
 diff --git a/kernel/Kconfig b/kernel/Kconfig
 index 88e2281..47421ea 100644
 --- a/kernel/Kconfig
@@ -188,10 +189,10 @@ index 0000000..f635af6
 +#endif
 diff --git a/kernel/compat/samsung_kdp.c b/kernel/compat/samsung_kdp.c
 new file mode 100644
-index 0000000..bd13970
+index 0000000..acda565
 --- /dev/null
 +++ b/kernel/compat/samsung_kdp.c
-@@ -0,0 +1,214 @@
+@@ -0,0 +1,222 @@
 +/* SPDX-License-Identifier: GPL-2.0-only */
 +/*
 + * Samsung KDP (Kernel Data Protection) credential compatibility.
@@ -244,6 +245,7 @@ index 0000000..bd13970
 +    int result;
 +};
 +
++static bool kdp_available;
 +static prepare_ro_creds_t prepare_ro_creds_fn;
 +static kdp_assign_pgd_t kdp_assign_pgd_fn;
 +#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
@@ -329,6 +331,10 @@ index 0000000..bd13970
 +    if (mutable_cred && kdp_usecount_dec_and_test_fn && kdp_usecount_dec_and_test_fn(mutable_cred))
 +#endif
 +        __put_cred(mutable_cred);
++    else if (kdp_usecount_dec_and_test_fn)
++        ; /* count was decremented but not released yet */
++    else
++        put_cred(cred);
 +#else
 +    put_cred(cred);
 +#endif
@@ -367,6 +373,7 @@ index 0000000..bd13970
 +    }
 +#endif
 +
++    kdp_available = true;
 +    pr_info("Samsung KDP task-scoped credential and native PGD path enabled\n");
 +#endif
 +    return 0;
@@ -384,6 +391,8 @@ index 0000000..bd13970
 +
 +    if (!cred)
 +        return -EINVAL;
++    if (!kdp_available)
++        return commit_creds(cred);
 +
 +    INIT_WORK(&commit_work.work, samsung_kdp_commit_worker);
 +    init_completion(&commit_work.completion);
@@ -833,7 +842,7 @@ index 7c4daa9..7784ace 100644
  
  #if NEED_OWN_STACKPROTECTOR
 diff --git a/kernel/feature/selinux_hide.c b/kernel/feature/selinux_hide.c
-index a2c3505..ae5acdd 100644
+index a2c3505..cb6c1f8 100644
 --- a/kernel/feature/selinux_hide.c
 +++ b/kernel/feature/selinux_hide.c
 @@ -37,6 +37,8 @@
@@ -903,7 +912,7 @@ index a2c3505..ae5acdd 100644
      return size;
  
  abort_change:
-@@ -373,7 +382,7 @@ abort_change:
+@@ -373,12 +382,14 @@ abort_change:
      return error;
  
  call_orig:
@@ -912,7 +921,14 @@ index a2c3505..ae5acdd 100644
  }
  
  static int (*inode_doinit_with_dentry_fn)(struct inode *inode, struct dentry *dentry);
-@@ -470,14 +479,15 @@ static int __nocfi my_inode_setxattr(struct dentry *dentry, const char *name, co
+ static struct ksu_lsm_hook selinux_inode_setxattr_hook;
+ typedef typeof(((union security_list_options *)0)->inode_setxattr) inode_setxattr_fn;
++/* RootMySam: declared here because my_inode_setxattr() (defined below) calls it. */
++static inode_setxattr_fn callthru_inode_setxattr;
+ 
+ #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 3, 0)
+ static int __nocfi my_inode_setxattr(struct mnt_idmap *idmap, struct dentry *dentry, const char *name,
+@@ -470,11 +481,11 @@ static int __nocfi my_inode_setxattr(struct dentry *dentry, const char *name, co
  
  call_orig:
  #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 3, 0)
@@ -927,11 +943,7 @@ index a2c3505..ae5acdd 100644
  #endif
  }
  
-+static inode_setxattr_fn callthru_inode_setxattr;
- static struct ksu_lsm_hook selinux_inode_setxattr_hook =
-     KSU_LSM_HOOK_INIT(inode_setxattr, "selinux_inode_setxattr", my_inode_setxattr, 0);
- 
-@@ -636,10 +646,11 @@ static int security_sidtab_hash_stats_filtered(struct selinux_policy *backup, ch
+@@ -636,10 +647,11 @@ static int security_sidtab_hash_stats_filtered(struct selinux_policy *backup, ch
  
  typedef typeof(((struct file_operations *)0)->read) sel_read_sidtab_hash_stats_fn;
  static sel_read_sidtab_hash_stats_fn orig_sel_read_sidtab_hash_stats, *sel_read_sidtab_hash_stats_slot;
@@ -944,7 +956,7 @@ index a2c3505..ae5acdd 100644
      struct selinux_policy *backup;
      char *page;
      ssize_t length;
-@@ -720,9 +731,10 @@ out:
+@@ -720,9 +732,10 @@ out:
  
  typedef int (*sel_open_handle_status_fn)(struct inode *inode, struct file *filp);
  static sel_open_handle_status_fn orig_sel_open_handle_status, *sel_open_handle_status_slot;
@@ -957,7 +969,7 @@ index a2c3505..ae5acdd 100644
      if (ret)
          return ret;
  
-@@ -807,6 +819,9 @@ static int ksu_selinux_hide_enable()
+@@ -807,6 +820,9 @@ static int ksu_selinux_hide_enable()
          pr_err("selinux_hide: init: patch_text context_write err: %d\n", ret);
          goto unhook;
      }
@@ -967,7 +979,7 @@ index a2c3505..ae5acdd 100644
  
      access_write = &selinux_write_op[SEL_ACCESS];
      pr_info("selinux_hide: access_write: 0x%lx [%pSb]\n", (unsigned long)*access_write, *access_write);
-@@ -815,6 +830,9 @@ static int ksu_selinux_hide_enable()
+@@ -815,6 +831,9 @@ static int ksu_selinux_hide_enable()
          pr_err("selinux_hide: init: patch_text access_write err: %d\n", ret);
          goto unhook;
      }
@@ -977,7 +989,7 @@ index a2c3505..ae5acdd 100644
  
      if (!sel_read_sidtab_hash_stats_slot) {
          struct file_operations *stats_ops = find_kernel_symbol_exact("sel_sidtab_hash_stats_ops");
-@@ -838,6 +856,9 @@ static int ksu_selinux_hide_enable()
+@@ -838,6 +857,9 @@ static int ksu_selinux_hide_enable()
                  WRITE_ONCE(orig_sel_read_sidtab_hash_stats, NULL);
              goto unhook;
          }
@@ -987,7 +999,7 @@ index a2c3505..ae5acdd 100644
      }
  
      ret = ksu_lsm_hook(&selinux_setprocattr_hook);
-@@ -845,12 +866,18 @@ static int ksu_selinux_hide_enable()
+@@ -845,12 +867,18 @@ static int ksu_selinux_hide_enable()
          pr_err("selinux_hide: init: selinux_setprocattr_hook err: %d\n", ret);
          goto unhook;
      }
@@ -1006,7 +1018,7 @@ index a2c3505..ae5acdd 100644
  
      return 0;
  
-@@ -877,6 +904,11 @@ static void ksu_selinux_hide_unhook()
+@@ -877,6 +905,11 @@ static void ksu_selinux_hide_unhook()
              pr_err("selinux_hide: exit: patch_text access_write err: %d\n", ret);
          }
      }
@@ -1018,7 +1030,7 @@ index a2c3505..ae5acdd 100644
      if (sel_read_sidtab_hash_stats_slot && READ_ONCE(orig_sel_read_sidtab_hash_stats) &&
          *sel_read_sidtab_hash_stats_slot == my_sel_read_sidtab_hash_stats) {
          sel_read_sidtab_hash_stats_fn orig_read = READ_ONCE(orig_sel_read_sidtab_hash_stats);
-@@ -981,7 +1013,11 @@ static void hook_selinux_status_open()
+@@ -981,7 +1014,11 @@ static void hook_selinux_status_open()
          sel_open_handle_status_slot = NULL;
          if (saved_orig)
              WRITE_ONCE(orig_sel_open_handle_status, NULL);
