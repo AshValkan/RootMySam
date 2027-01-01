@@ -16,7 +16,7 @@ RootMySam 的每个 **KernelSU 实现**（设置 → 提权 → KernelSU 实现�
 | flavor-key | 实现 | 载荷 | 管理器 |
 |---|---|---|---|
 | `weishu` | KernelSU（weishu 官方）v3.3.2 · 32767（uapi 7） | 内置：`assets/payloads/ksu_official_v332/{ksud,kernelsu.ko,manager.apk}`；三星补丁版 ko 可覆盖投放 | 官方 v3.3.2 APK（内置） |
-| `bakasu` | BakaSU v1.0.0 · 35341（uapi 7） | 需自行编译投放（`/data/local/tmp/rootmysam/ksu/bakasu/`） | BakaSU APK（内置） |
+| `bakasu` | BakaSU v1.0.0 · 35341（uapi 7） | 内置：`assets/payloads/ksu_bakasu_100/{kernelsu.ko,ksud,manager.apk}`（ko 为三星补丁版） | BakaSU APK（内置） |
 
 > `weishu` 的 `ksud` 内嵌了各 KMI 的 `kernelsu.ko`（`ksud late-load` 从内嵌资产取
 > `android15-6.6_kernelsu.ko`）；随包的 `kernelsu.ko` 是同一份 `lkm-aarch64-android15-6.6_kernelsu.ko`，
@@ -61,21 +61,18 @@ adb shell chmod 755 /data/local/tmp/rootmysam/ksu/weishu/ksud
 
 ## 2. BakaSU v1.0.0 · 35341（uapi 7）
 
-BakaSU 官方 Release 只发布管理器 APK（已内置于 `assets/payloads/ksu_bakasu_100/manager.apk`），
-没有提供预编译 `kernelsu.ko`。构建：
+三星补丁版 BakaSU 驱动现已**随包内置**：`assets/payloads/ksu_bakasu_100/kernelsu.ko`
+（BakaSU `182631f2` + KDP/DEFEX/RKP 补丁，DDK `android15-6.6` 构建，sha256 `df215e9d…a187ff2`，
+vermagic `6.6.127-4k-g46a034eca005-dirty`）与 `ksud`（取自 BakaSU 管理器 APK 的
+`lib/arm64-v8a/libksud.so`），App 无需再手动投放即可选择 BakaSU 实现。
 
+如需重新构建（例如更新 BakaSU 上游）：
 ```bash
 git clone https://github.com/Baka-SU/BakaSU /path/to/BakaSU
-bash ksu/apply-to-bakasu.sh /path/to/BakaSU        # 打 RootMySam 三星补丁（3way）
-# 之后按 BakaSU 的 ddk-lkm 工作流（KMI android15-6.6）编 kernelsu.ko + ksud
-adb push kernelsu.ko /data/local/tmp/rootmysam/ksu/bakasu/kernelsu.ko
-adb push ksud        /data/local/tmp/rootmysam/ksu/bakasu/ksud
+bash ksu/apply-to-bakasu.sh /path/to/BakaSU   # 参考 AshValkan/BakaSU 的 compat 改动（automated 版本以 fork 为准）
+# 用 BakaSU 的 ddk-lkm 工作流（KMI android15-6.6 / arm64）编 kernelsu.ko
 ```
-
-BakaSU 内核的 `kernel/manager/manager_sign.h` 同时接受 BakaSU / tiann 官方 / KowSU 管理器指纹，
-所以管理器既可以用内置的 BakaSU APK（`com.resukisu.resukisu`），也可以用官方 KernelSU APK，
-无需另建 BakaSamSu 分支。
-
+参考实现：`https://github.com/AshValkan/BakaSU`（main，已适配 + 构建成功）。
 ## 3. 设备 profile
 
 `device/sm9370-s9370zcucdzl4/` 是目标机（SM-S9370 / S9370ZCUCDZL4 / 6.6.127-android15-8）的符号表与

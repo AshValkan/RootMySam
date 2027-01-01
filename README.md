@@ -51,7 +51,7 @@ RootMySam/
 | KSU 实现 | 包/版本 | 管理器 | 驱动载荷 |
 |---|---|---|---|
 | `weishu`（默认） | me.weishu.kernelsu v3.3.2 · 32767（uapi 7） | 随包 `manager.apk`（官方签名，应用内安装） | 随包官方 `ksud`（内嵌各 KMI 的 kernelsu.ko）+ `kernelsu.ko`（android15-6.6） |
-| `bakasu` | com.resukisu.resukisu v1.0.0 · 35341（uapi 7） | 随包 `manager.apk`（BakaSU 官方 APK） | 官方仅发布管理器；需按 `ksu/apply-to-bakasu.sh` 打补丁后自行编译 ko + ksud，放入 `/data/local/tmp/rootmysam/ksu/bakasu/` |
+| `bakasu` | com.resukisu.resukisu v1.0.0 · 35341（uapi 7） | 随包 `{kernelsu.ko,ksud,manager.apk}`（三星补丁版 ko，DDK android15-6.6 构建） | BakaSU 官方 APK（内置） |
 
 - 每个实现独占 `/data/local/tmp/rootmysam/ksu/<key>/`；缺少驱动时本次运行**直接中止**，不会回退到别的实现。
 - 运行前 `ExploitEngine.stageDriver()` 把该实现的 `ksud` / `kernelsu.ko` 同时暂存为
@@ -76,7 +76,8 @@ KDP（`prepare_ro_creds` 等）、RKP（`rkp_started`）、DEFEX（`task_defex_e
 - 因此要在这台机器上跑通，需用 `ksu/patches/kernelsu-uapi7-samsung-full.patch`
   （tiann `0225fe2` + 三星兼容层：KDP RO-cred、RKP 分支打桩、DEFEX kprobe、selinux_hide
   callthru）或 `ksu/apply-to-bakasu.sh` 给 BakaSU 打补丁后，用 DDK `android15-6.6` 编译
-  `kernelsu.ko`，放到 `/data/local/tmp/rootmysam/ksu/{weishu,bakasu}/kernelsu.ko`。
+  `kernelsu.ko`；`weishu` 与 `bakasu` 的补丁版 ko 现均已随包内置（BakaSU 版见
+  `assets/payloads/ksu_bakasu_100/`），构建流程保留在 `AshValkan/KernelSU` 与 `AshValkan/BakaSU`。
   构建步骤见 `ksu/README.md`。本机无 DDK/Docker，**未产出补丁版 ko**。
 
 ## 4. 目标内核与设备 profile
