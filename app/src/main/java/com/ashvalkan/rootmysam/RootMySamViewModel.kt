@@ -60,6 +60,8 @@ data class RootUiState(
     /** Manager of [ksu] installed on device (null = missing). */
     val managerVersion: String? = null,
     val ksuLoaded: Boolean = false,
+    /** KSU implementation actually loaded in the kernel (null when not rooted). */
+    val activeKsu: KsuFlavor? = null,
     val askInstallManager: Boolean = false,
 ) {
     val managerInstalled: Boolean get() = managerVersion != null
@@ -111,15 +113,45 @@ class RootMySamViewModel(app: Application) : AndroidViewModel(app) {
     fun refresh() {
         val app = getApplication<Application>()
         val ksu = _state.value.ksu
+        val ksuLoaded = shell.execCapture("grep -q '^kernelsu ' /proc/modules 2>/dev/null && echo __KSU__ || echo __NO__")
+            .contains("__KSU__")
+        val activeKsu = if (ksuLoaded) detectActiveKsu() else null
         _state.update {
             it.copy(
                 device = DeviceProbe.snapshot(app) { cmd -> shell.execCapture(cmd).trim() },
                 shizukuReady = shell.shizukuReady(),
                 rootAchieved = it.rootAchieved || shell.isDeviceRooted() || shell.isRoot(),
                 managerVersion = managerVersionOf(ksu),
-                ksuLoaded = shell.execCapture("grep -q '^kernelsu ' /proc/modules 2>/dev/null && echo __KSU__ || echo __NO__")
-                    .contains("__KSU__"),
+                ksuLoaded = ksuLoaded,
+                activeKsu = activeKsu,
             )
+        }
+    }
+
+    /**
+     * Which KernelSU implementation is actually loaded in the kernel. The settings page only
+     * selects the next run; the hero card must reflect what the last exploit really installed.
+     *
+     * The BakaSU kernel prints "full_version: ...@BakaSU" during init; the weishu/official one
+     * does not. Fallback: the staged ksud banner ("ksud 1.0.0" = BakaSU, "ksud 3.3.2" = weishu).
+     */
+    private fun detectActiveKsu(): KsuFlavor? {
+        val dmesg = runCatching {
+            shell.execPrivileged("su -c 'dmesg 2>/dev/null | grep -i kernelsu | tail -100'")
+        }.getOrDefault("")
+        if (dmesg.contains("BakaSU", ignoreCase = true)) return KsuFlavor.BAKASU
+        if (dmesg.contains("Initialized with driver version", ignoreCase = true) ||
+            dmesg.contains("KernelSU:", ignoreCase = true)
+        ) {
+            return KsuFlavor.WEISHU
+        }
+        val ksud = runCatching {
+            shell.execPrivileged("su -c '/data/adb/ksud --version 2>/dev/null'")
+        }.getOrDefault("")
+        return when {
+            ksud.contains("1.0.0") -> KsuFlavor.BAKASU
+            ksud.contains("3.3.2") -> KsuFlavor.WEISHU
+            else -> null
         }
     }
 
@@ -196,15 +228,12 @@ class RootMySamViewModel(app: Application) : AndroidViewModel(app) {
     fun confirmInstallManager() {
         val flavor = _state.value.ksu
         val app = getApplication<Application>()
-        val asset = flavor.managerApk
         _state.update { it.copy(askInstallManager = false) }
-        if (asset == null) {
-            append("!! ${flavor.managerLabel} 管理器没有内置 APK，请手动安装 ${flavor.managerPackage}")
-            return
-        }
-        val name = "${flavor.managerLabel}-${flavor.managerPackage}.apk"
-        val ok = ManagerHelper.installBundled(app, asset, name)
-        append(if (ok) ">>> 已调起系统安装器: ${flavor.managerLabel} ($name)" else "!! 无法调起系统安装器")
+        val ok = ManagerHelper.openReleases(app, flavor.managerReleasesUrl)
+        append(
+            if (ok) ">>> 已打开浏览器前往 ${flavor.managerLabel} GitHub Releases 下载管理器: ${flavor.managerReleasesUrl}"
+            else "!! 无法打开浏览器: ${flavor.managerReleasesUrl}"
+        )
     }
 
     fun openManager() {

@@ -2,15 +2,14 @@
 
 <img src="docs/logo.png" width="128" alt="RootMySam logo">
 
-> 面向三星 One UI 9 / Android 15+ 的临时 late-load root 工作台（研究用途）
-> 作者：**Ash Valkan** · fpsfuxi@icloud.com
+> 面向三星 One UI 9 / Android 15+ 的临时 late-load root 工作台（研究用途） · [English](README.md)
 >
 > A multi exploit tool for ksu late-load on Galaxy S25 Edge running OneUI 9.0.
 
 RootMySam 把三条漏洞链（**CVE-2026-99491 / CVE-2026-143204 / CVE-2026-143466**）和两种
 KernelSU 实现（**weishu 官方 KernelSU v3.3.2 · 32767** / **BakaSU v1.0.0 · 35341**，均为 uapi 7）
 收进同一个 Material 3 App；界面参考 **GhostSam**（主题二级页、系统工具 / 终端页、底部导航与预测性返回），
-并可在应用内安装随包的 KernelSU / BakaSU 管理器 APK。
+管理器 APK 不再随应用分发：点击安装并在二次确认后跳转浏览器打开对应管理器的 GitHub Releases 页面下载。
 
 ```
 RootMySam/
@@ -24,11 +23,11 @@ RootMySam/
 │       │   ├── data/SystemTools.kt      系统工具清单（三星隐藏菜单 / 更多工具）
 │       │   ├── exploit/ExploitModels.kt 三个 CVE + 两种 KSU 实现
 │       │   ├── exploit/ExploitEngine.kt 驱动就绪 → 暂存 → 漏洞链 → ksud late-load
-│       │   ├── exploit/ManagerHelper.kt 内置管理器 APK 安装 / 打开管理器
+│       │   ├── exploit/ManagerHelper.kt 打开管理器 / 跳转 GitHub Releases 下载页
 │       │   ├── exploit/ShellChannel.kt  Shizuku / su / 本地 shell 通道
 │       │   └── ui/                      theme · component · screen（Home/Logs/Settings/
 │       │                                ThemeSettings/SystemTools/Terminal）
-│       └── assets/payloads/             漏洞载荷 + KernelSU / BakaSU 管理器和驱动
+│       └── assets/payloads/             漏洞载荷 + KernelSU / BakaSU 驱动（不含管理器 APK）
 ├── ksu/
 │   ├── README.md                        驱动格式、构建与投放说明（weishu / BakaSU）
 │   ├── patches/*.patch                  tiann 主线（uapi 7）+ 三星 KDP/RKP/DEFEX 兼容补丁
@@ -43,8 +42,8 @@ RootMySam/
 
 | 实现 | 包 / 版本 | 管理器 | 驱动载荷 |
 |---|---|---|---|
-| `weishu`（默认） | me.weishu.kernelsu v3.3.2 · 32767（uapi 7） | 随包 `payloads/ksu_official_v332/manager.apk`（官方签名，应用内安装） | 随包 `ksud`（内嵌各 KMI 的 kernelsu.ko）+ `kernelsu.ko`（android15-6.6，含三星兼容层） |
-| `bakasu` | com.resukisu.resukisu v1.0.0 · 35341（uapi 7） | 随包 `payloads/ksu_bakasu_100/manager.apk` | 随包 `kernelsu.ko`（android15-6.6，含三星兼容层）+ `ksud`（取自 BakaSU 管理器 APK） |
+| `weishu`（默认） | me.weishu.kernelsu v3.3.2 · 32767（uapi 7） | 不内置；确认对话框后跳转浏览器打开 `tiann/KernelSU` GitHub Releases | 随包 `ksud`（内嵌各 KMI 的 kernelsu.ko）+ `kernelsu.ko`（android15-6.6，含三星兼容层） |
+| `bakasu` | com.resukisu.resukisu v1.0.0 · 35341（uapi 7） | 不内置；确认对话框后跳转浏览器打开 `Baka-SU/BakaSU` GitHub Releases | 随包 `kernelsu.ko`（android15-6.6，含三星兼容层）+ `ksud`（取自 BakaSU 管理器 APK） |
 
 - 每个实现独占 `/data/local/tmp/rootmysam/ksu/<key>/`；缺少驱动时本次运行**直接中止**，不会回退到别的实现。
 - 运行前 `ExploitEngine.stageDriver()` 把该实现的 `ksud` / `kernelsu.ko` 同时暂存为

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -136,7 +137,7 @@ fun SettingsScreen(
                             summary = when {
                                 state.managerVersion == null ->
                                     tr("未安装 ${ksu.managerPackage}", "${ksu.managerPackage} not installed") +
-                                        if (ksu.managerApk != null) tr(" · 点击安装内置 APK", " · tap to install the bundled APK") else ""
+                                        tr(" · 点击前往 GitHub Releases 下载", " · tap to download from GitHub Releases")
                                 !state.managerCompatible ->
                                     tr(
                                         "已装 ${state.managerVersion}，需要 ${ksu.managerExpectedVersion ?: "对应版本"}",
@@ -162,26 +163,12 @@ fun SettingsScreen(
             item {
                 RmCard(color = Rm.card, contentPadding = PaddingValues(16.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            if (AppLang.zh) ksu.labelZh else ksu.labelEn,
-                            color = Rm.onBackground,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            if (AppLang.zh) ksu.detailZh else ksu.detailEn,
-                            color = Rm.muted, fontSize = 12.sp, lineHeight = 17.sp,
-                        )
-                        Spacer(Modifier.height(2.dp))
                         DetailLine("uapi", "${ksu.uapi}")
                         DetailLine(tr("管理器包名", "Manager pkg"), ksu.managerPackage)
                         DetailLine(
                             tr("驱动载荷", "Driver payload"),
                             if (ksu.payloadAssets != null) ksu.payloadAssets else tr("无内置，需自行编译/放置", "not bundled — build & place it"),
                         )
-                        if (ksu.buildHint.isNotBlank()) {
-                            DetailLine(tr("构建", "Build"), ksu.buildHint)
-                        }
                     }
                 }
             }
@@ -227,6 +214,27 @@ fun SettingsScreen(
                             .padding(vertical = 4.dp)
                             .clickable { runCatching { uri.openUri("mailto:fpsfuxi@icloud.com") } },
                     )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .padding(vertical = 6.dp)
+                            .clickable {
+                                runCatching { uri.openUri("https://github.com/AshValkan/RootMySam") }
+                            },
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_github),
+                            contentDescription = "GitHub",
+                            tint = Rm.accent,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "github.com/AshValkan/RootMySam",
+                            color = Rm.accent,
+                            fontSize = 13.sp,
+                        )
+                    }
                     Spacer(Modifier.height(8.dp))
                     Text(tr("致谢", "Credits"), fontSize = 13.sp, color = Rm.muted)
                     Text(

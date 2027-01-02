@@ -2,6 +2,7 @@
 
 package com.ashvalkan.rootmysam.ui.screen
 
+import android.os.SystemClock
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -10,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -38,6 +38,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -45,6 +46,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,6 +66,7 @@ import com.ashvalkan.rootmysam.data.SYSTEM_TOOLS_MORE
 import com.ashvalkan.rootmysam.data.SystemTool
 import com.ashvalkan.rootmysam.data.SystemToolKind
 import com.ashvalkan.rootmysam.exploit.ShellChannel
+import com.ashvalkan.rootmysam.exploit.ShellResult
 import com.ashvalkan.rootmysam.tr
 import com.ashvalkan.rootmysam.ui.component.RmCard
 import com.ashvalkan.rootmysam.ui.theme.Rm
@@ -73,7 +76,12 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import rikka.shizuku.Shizuku
+
+private const val DEBOUNCE_MILLIS = 3_000L
 
 private val TOOL_ICONS: Map<String, ImageVector> = mapOf(
     "terminal" to Icons.Rounded.Terminal,
@@ -93,7 +101,13 @@ private val TOOL_ICONS: Map<String, ImageVector> = mapOf(
     "sideload" to Icons.Rounded.SystemUpdate,
 )
 
-/** GhostSam SystemToolsScreen replica (Samsung hidden menus, shell identity, terminal entry). */
+/**
+ * System tools screen, following GhostSam's implementation:
+ *  - availability probes run with a 4-way concurrency gate and a 60 s cache
+ *  - channel failures / timeouts / empty output are never treated as available or cached
+ *  - tapping a tool without a channel requests Shizuku permission instead of doing nothing
+ *  - short debounce for toasts and the shell-identity snackbar
+ */
 @Composable
 fun SystemToolsScreen(
     channel: ShellChannel,
@@ -102,39 +116,132 @@ fun SystemToolsScreen(
     onBack: () -> Unit,
     onOpenMore: (() -> Unit)?,
     onOpenTerminal: () -> Unit,
+    onRequestShizuku: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val snackbar = remember { SnackbarHostState() }
+    val snackbarHost = remember { SnackbarHostState() }
     val tools = if (legacy) SYSTEM_TOOLS_MORE else SYSTEM_TOOLS
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
-    var channelOk by remember { mutableStateOf(shizukuReady) }
+    var channelOk by remember { mutableStateOf(false) }
     val availability = remember { mutableStateMapOf<String, Boolean>() }
 
-    LaunchedEffect(Unit) {
-        channelOk = withContext(Dispatchers.IO) { shizukuReady || channel.hasSu() || channel.shizukuReady() }
-        if (!channelOk) return@LaunchedEffect
-        val results = coroutineScope {
-            tools.filter { it.checkCommand != null }.map { tool ->
-                async(Dispatchers.IO) {
-                    val out = runCatching { channel.execCapture(tool.checkCommand!!) }.getOrDefault("")
-                    val trimmed = out.trim()
-                    val ok = trimmed.isNotEmpty() && !trimmed.startsWith("Error") && !trimmed.contains("Exception")
-                    tool.id to ok
-                }
-            }.awaitAll()
+    LaunchedEffect(shizukuReady) {
+        channelOk = withContext(Dispatchers.IO) {
+            shizukuReady || channel.suAvailable() || channel.shizukuReady()
         }
-        results.forEach { (id, ok) -> availability[id] = ok }
+    }
+
+    LaunchedEffect(channelOk, legacy) {
+        availability.clear()
+        if (!channelOk) return@LaunchedEffect
+        val gate = Semaphore(2)
+        coroutineScope {
+            tools.map { tool ->
+                async(Dispatchers.IO) {
+                    gate.withPermit {
+                        val check = tool.checkCommand
+                        val available = if (check == null) {
+                            true
+                        } else {
+                            val cached = ToolAvailabilityCache.get(tool.id)
+                            if (cached != null) {
+                                cached
+                            } else {
+                                // Retry a couple of times: Shizuku remote-process starts can transiently
+                                // fail/time out, and an app-uid fallback rejects `cmd package`.
+                                var ok = false
+                                var lastOut = ""
+                                for (attempt in 0 until 3) {
+                                    lastOut = channel.execPrivileged(check, 8_000)
+                                    ok = !ShellResult.isChannelFailure(lastOut) && isToolAvailable(lastOut)
+                                    if (ok) break
+                                    Thread.sleep(250L * (attempt + 1))
+                                }
+                                val transient = ShellResult.isChannelFailure(lastOut) ||
+                                    lastOut.contains("Exception occurred while executing", ignoreCase = true)
+                                if (!transient) ToolAvailabilityCache.put(tool.id, ok)
+                                ok
+                            }
+                        }
+                        tool.id to available
+                    }
+                }
+            }.awaitAll().forEach { (id, ok) -> availability[id] = ok }
+        }
+    }
+
+    var lastActionAt by remember { mutableLongStateOf(0L) }
+    fun debounced(): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastActionAt < DEBOUNCE_MILLIS) return false
+        lastActionAt = now
+        return true
     }
 
     fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+
+    fun showSnackbar(text: String) {
+        scope.launch {
+            snackbarHost.showSnackbar(message = text, duration = SnackbarDuration.Short)
+        }
+    }
+
+    fun gateNoChannel() {
+        if (!debounced()) return
+        val running = runCatching { Shizuku.pingBinder() }.getOrDefault(false)
+        if (running) {
+            onRequestShizuku()
+            toast(tr("请授予 Shizuku 权限", "Grant Shizuku permission"))
+        } else {
+            toast(
+                tr(
+                    "Shizuku 服务未运行，请先启动 Shizuku 或开启无线调试",
+                    "Shizuku is not running — start Shizuku or enable wireless debugging",
+                ),
+            )
+        }
+    }
+
+    fun runTool(tool: SystemTool) {
+        scope.launch {
+            if (tool.id == "shell_identity" && !debounced()) return@launch
+            if (!channelOk) {
+                gateNoChannel()
+                return@launch
+            }
+            val result = withContext(Dispatchers.IO) { channel.execPrivileged(tool.command, 20_000) }
+            if (tool.id == "shell_identity") {
+                showSnackbar(result.trim().ifBlank { "(no output)" })
+            } else if (
+                ShellResult.isChannelFailure(result) ||
+                result.startsWith("Error") ||
+                result.startsWith("No activity") ||
+                result.contains("does not exist", ignoreCase = true)
+            ) {
+                if (result.contains("Permission Denial", ignoreCase = true) ||
+                    result.contains("not exported", ignoreCase = true)
+                ) {
+                    // uid 2000 / app-uid cannot start these Samsung components: root required.
+                    toast(
+                        tr(
+                            "该入口需要 root：请在 KernelSU 管理器中授予 RootMySam su 权限后重试",
+                            "This entry needs root — grant RootMySam su in the KernelSU manager and retry",
+                        ),
+                    )
+                } else {
+                    toast(result.lineSequence().firstOrNull { it.isNotBlank() } ?: result)
+                }
+            }
+        }
+    }
 
     Scaffold(
         modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = Rm.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = { SnackbarHost(snackbarHost) },
         topBar = {
             LargeTopAppBar(
                 title = {
@@ -174,8 +281,8 @@ fun SystemToolsScreen(
                     RmCard(color = com.ashvalkan.rootmysam.ui.theme.beanYellowColors().container) {
                         Text(
                             tr(
-                                "请连接无线调试或授权 Shizuku 后重试（部分工具需要 shell / su 权限）",
-                                "Connect wireless debugging or grant Shizuku to run these tools (shell/su required)",
+                                "请连接无线调试或授权 Shizuku 后重试（点击任一工具可重新请求 Shizuku 权限）",
+                                "Connect wireless debugging or grant Shizuku to run these tools (tap any tool to request permission)",
                             ),
                             color = com.ashvalkan.rootmysam.ui.theme.beanYellowColors().content,
                             fontSize = 13.sp,
@@ -194,24 +301,17 @@ fun SystemToolsScreen(
                     color = Rm.card,
                     onClick = {
                         when {
-                            !channelOk -> toast(tr("请连接无线调试或授权 Shizuku 后重试", "Connect Shizuku first"))
-                            !available -> toast(
-                                tr(
-                                    "当前固件中不存在该功能所需的三星组件，可能已被三星移除",
-                                    "The Samsung component this tool needs is missing on this firmware",
-                                ),
-                            )
-                            tool.kind == SystemToolKind.TERMINAL -> onOpenTerminal()
-                            else -> scope.launch {
-                                val out = withContext(Dispatchers.IO) {
-                                    runCatching { channel.execCapture(tool.command) }.getOrDefault("")
-                                }
-                                if (tool.id == "shell_identity") {
-                                    snackbar.showSnackbar(out.trim().ifBlank { "(no output)" })
-                                } else if (out.startsWith("Error")) {
-                                    toast(out.lines().first())
-                                }
+                            !channelOk -> gateNoChannel()
+                            !available -> if (debounced()) {
+                                toast(
+                                    tr(
+                                        "当前固件中不存在该功能所需的三星组件，可能已被三星移除",
+                                        "The Samsung component this tool needs is missing on this firmware",
+                                    ),
+                                )
                             }
+                            tool.kind == SystemToolKind.TERMINAL -> onOpenTerminal()
+                            else -> runTool(tool)
                         }
                     },
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
@@ -251,5 +351,44 @@ fun SystemToolsScreen(
                 }
             }
         }
+    }
+}
+
+/**
+ * Availability verdict for the two probe shapes used by SYSTEM_TOOLS:
+ *  - `pm path <pkg>` succeeds with a `package:` line
+ *  - `cmd package resolve-activity --brief -n <component>` succeeds with a `<pkg>/<.Activity>` line
+ * Positive evidence wins so harmless warnings on stderr never dim a working tool; missing/error
+ * output (e.g. "No activity found", SecurityException under the app uid) never counts.
+ */
+private fun isToolAvailable(out: String): Boolean {
+    if (ShellResult.isChannelFailure(out) || out == ShellResult.NO_OUTPUT_MARKER) return false
+    val lines = out.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
+    if (lines.any { it.startsWith("No activity found", ignoreCase = true) }) return false
+    if (lines.any { it.startsWith("package:") }) return true
+    val component = Regex("^[A-Za-z0-9_.]+/[A-Za-z0-9_.$]+$")
+    return lines.any { component.matches(it) }
+}
+
+private object ToolAvailabilityCache {
+    private const val TTL_MILLIS = 60_000L
+
+    private data class Entry(val available: Boolean, val atMillis: Long)
+
+    private val cache = HashMap<String, Entry>()
+
+    @Synchronized
+    fun get(key: String): Boolean? {
+        val entry = cache[key] ?: return null
+        if (SystemClock.elapsedRealtime() - entry.atMillis > TTL_MILLIS) {
+            cache.remove(key)
+            return null
+        }
+        return entry.available
+    }
+
+    @Synchronized
+    fun put(key: String, available: Boolean) {
+        cache[key] = Entry(available, SystemClock.elapsedRealtime())
     }
 }

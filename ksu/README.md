@@ -15,8 +15,8 @@ RootMySam 的每个 **KernelSU 实现**（设置 → 提权 → KernelSU 实现�
 
 | flavor-key | 实现 | 载荷 | 管理器 |
 |---|---|---|---|
-| `weishu` | KernelSU（weishu 官方）v3.3.2 · 32767（uapi 7） | 内置：`assets/payloads/ksu_official_v332/{ksud,kernelsu.ko,manager.apk}`；三星补丁版 ko 可覆盖投放 | 官方 v3.3.2 APK（内置） |
-| `bakasu` | BakaSU v1.0.0 · 35341（uapi 7） | 内置：`assets/payloads/ksu_bakasu_100/{kernelsu.ko,ksud,manager.apk}`（ko 为三星补丁版） | BakaSU APK（内置） |
+| `weishu` | KernelSU（weishu 官方）v3.3.2 · 32767（uapi 7） | 内置：`assets/payloads/ksu_official_v332/{ksud,kernelsu.ko}`；三星补丁版 ko 可覆盖投放 | 不内置；确认后跳转 `tiann/KernelSU` GitHub Releases 下载 |
+| `bakasu` | BakaSU v1.0.0 · 35341（uapi 7） | 内置：`assets/payloads/ksu_bakasu_100/{kernelsu.ko,ksud}`（ko 为三星补丁版） | 不内置；确认后跳转 `Baka-SU/BakaSU` GitHub Releases 下载 |
 
 > `weishu` 的 `ksud` 内嵌了各 KMI 的 `kernelsu.ko`（`ksud late-load` 从内嵌资产取
 > `android15-6.6_kernelsu.ko`）；随包的 `kernelsu.ko` 是同一份 `lkm-aarch64-android15-6.6_kernelsu.ko`，

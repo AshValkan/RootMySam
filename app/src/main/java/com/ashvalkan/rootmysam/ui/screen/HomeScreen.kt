@@ -137,12 +137,13 @@ fun HomeScreen(
                         InfoRowIcon(Icons.Rounded.Code, tr("设备代号", "Codename"), state.device.device)
                         InfoRowIcon(
                             Icons.Rounded.Layers, tr("设备系列", "Device series"),
-                            if (state.device.profileId == "unprofiled") {
-                                tr("未识别（无可用包）", "Unknown (no bundle)")
+                            state.device.model.ifBlank { state.device.device }
+                                .ifBlank { tr("未知", "Unknown") },
+                            badge = if (state.device.profileId == "unprofiled") {
+                                tr("未识别", "none")
                             } else {
-                                tr("SM-S9370 · 内置包", "SM-S9370 · bundled")
+                                tr("内置包", "bundled")
                             },
-                            badge = if (state.device.profileId == "unprofiled") tr("未识别", "none") else null,
                         )
                         InfoRowIcon(Icons.Rounded.Palette, tr("One UI 版本", "One UI version"), state.device.oneUi.ifBlank { tr("未知", "Unknown") })
                         InfoRowIcon(Icons.Rounded.SettingsInputAntenna, tr("基带版本", "Baseband"), state.device.baseband.ifBlank { tr("未知", "Unknown") })
@@ -183,7 +184,7 @@ fun HomeScreen(
 
             item {
                 Text(
-                    tr("仅限安全研究 · 临时 root 重启失效", "Research use only · temporary root, lost on reboot"),
+                    tr("仅限安全研究", "Research use only"),
                     color = RmColors.NatsumeGray,
                     fontSize = 11.sp,
                     modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
@@ -229,7 +230,10 @@ private data class HeroUi(
 
 @Composable
 private fun HeroCard(state: RootUiState, hero: HeroState, onClick: () -> Unit) {
-    val managerLabel = state.ksu.managerLabel
+    // The settings page only selects the NEXT run; show the implementation that is
+    // actually loaded in the kernel right now.
+    val activeKsu = state.activeKsu ?: state.ksu
+    val managerLabel = activeKsu.managerLabel
     val success = successColors()
     val warning = warningColors()
     val error = errorColors()
@@ -311,6 +315,7 @@ private fun HeroCard(state: RootUiState, hero: HeroState, onClick: () -> Unit) {
             if (hero == HeroState.ROOTED) {
                 val info = buildString {
                     append(tr("su · u:r:ksu:s0", "su · u:r:ksu:s0"))
+                    append(" · ").append(activeKsu.shortLabel)
                     state.managerVersion?.let { append(" · " + tr("管理器 ", "manager ") + it) }
                 }
                 Box(

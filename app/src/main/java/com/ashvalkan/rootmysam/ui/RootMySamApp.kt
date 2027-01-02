@@ -181,6 +181,7 @@ fun RootMySamApp(vm: RootMySamViewModel) {
                                 onBack = vm::closeSubPage,
                                 onOpenMore = { vm.openSubPage(SubPage.TOOLS_MORE) },
                                 onOpenTerminal = { vm.openSubPage(SubPage.TERMINAL) },
+                                onRequestShizuku = { requestShizuku() },
                             )
                             SubPage.TOOLS_MORE -> SystemToolsScreen(
                                 channel = vm.channel,
@@ -189,6 +190,7 @@ fun RootMySamApp(vm: RootMySamViewModel) {
                                 onBack = { vm.openSubPage(SubPage.TOOLS) },
                                 onOpenMore = null,
                                 onOpenTerminal = { vm.openSubPage(SubPage.TERMINAL) },
+                                onRequestShizuku = { requestShizuku() },
                             )
                             SubPage.TERMINAL -> TerminalScreen(channel = vm.channel, onBack = vm::closeSubPage)
                         }
@@ -266,39 +268,29 @@ fun RootMySamApp(vm: RootMySamViewModel) {
                         fontSize = 13.sp,
                         lineHeight = 19.sp,
                     )
-                    if (ksu.managerApk != null) {
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            tr(
-                                "将使用内置 APK 调起系统安装器；与 ${ksu.shortLabel} 驱动配套。" +
-                                    if (state.managerVersion != null && !state.managerCompatible) {
-                                        "\n同一包名不同签名无法覆盖安装，若系统提示签名冲突，请先卸载旧管理器再安装。"
-                                    } else "",
-                                "The bundled APK will be handed to the system installer; it matches ${ksu.shortLabel}." +
-                                    if (state.managerVersion != null && !state.managerCompatible) {
-                                        "\nInstalling over a differently-signed package fails — uninstall the old manager first."
-                                    } else "",
-                            ),
-                            color = Rm.muted,
-                            fontSize = 12.sp,
-                            lineHeight = 17.sp,
-                        )
-                    } else {
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            tr("该实现没有内置管理器 APK，请自行安装对应版本。", "No bundled manager APK — install the matching one manually."),
-                            color = Rm.muted,
-                            fontSize = 12.sp,
-                            lineHeight = 17.sp,
-                        )
-                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        tr(
+                            "应用不再内置管理器 APK。确认后将打开浏览器前往 ${ksu.managerLabel} 的 GitHub Releases 页面，" +
+                                "下载对应版本 APK 后手动安装。" +
+                                if (state.managerVersion != null && !state.managerCompatible) {
+                                    "\n同一包名不同签名无法覆盖安装，如提示签名冲突请先卸载旧管理器。"
+                                } else "",
+                            "Manager APKs are no longer bundled. Confirming opens the ${ksu.managerLabel} " +
+                                "GitHub Releases page in your browser; download the matching APK and install it manually." +
+                                if (state.managerVersion != null && !state.managerCompatible) {
+                                    "\nInstalling over a differently-signed package fails — uninstall the old manager first."
+                                } else "",
+                        ),
+                        color = Rm.muted,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                    )
                 }
             },
             confirmButton = {
-                if (ksu.managerApk != null) {
-                    TextButton(onClick = vm::confirmInstallManager) {
-                        Text(tr("安装", "Install"), color = Rm.accent)
-                    }
+                TextButton(onClick = vm::confirmInstallManager) {
+                    Text(tr("前往下载", "Open releases"), color = Rm.accent)
                 }
             },
             dismissButton = {

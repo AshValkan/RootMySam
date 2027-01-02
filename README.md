@@ -10,7 +10,7 @@ RootMySam puts three exploit chains (**CVE-2026-99491 / CVE-2026-143204 / CVE-20
 and two KernelSU implementations (**weishu official KernelSU v3.3.2 · 32767** /
 **BakaSU v1.0.0 · 35341**, both uapi 7) into one Material 3 app. The UI follows **GhostSam**
 (theme sub-page, system tools / terminal page, bottom navigation and predictive back), and the
-bundled KernelSU / BakaSU manager APKs can be installed from inside the app.
+manager installation opens the matching GitHub Releases page in the browser after a confirmation dialog (no APK is bundled).
 
 ```
 RootMySam/
@@ -24,11 +24,11 @@ RootMySam/
 │       │   ├── data/SystemTools.kt      system tool list (Samsung hidden menus / more tools)
 │       │   ├── exploit/ExploitModels.kt three CVEs + two KSU implementations
 │       │   ├── exploit/ExploitEngine.kt driver staging -> exploit chain -> ksud late-load
-│       │   ├── exploit/ManagerHelper.kt install bundled manager APK / open manager
+│       │   ├── exploit/ManagerHelper.kt open manager / open GitHub Releases download page
 │       │   ├── exploit/ShellChannel.kt  Shizuku / su / local shell channel
 │       │   └── ui/                      theme · component · screen (Home/Logs/Settings/
 │       │                                ThemeSettings/SystemTools/Terminal)
-│       └── assets/payloads/             exploit payloads + KernelSU / BakaSU managers & drivers
+│       └── assets/payloads/             exploit payloads + KernelSU / BakaSU drivers (no manager APKs)
 ├── ksu/
 │   ├── README.md                        driver format, build & deployment notes (weishu / BakaSU)
 │   ├── patches/*.patch                  tiann mainline (uapi 7) + Samsung KDP/RKP/DEFEX compat
@@ -43,8 +43,8 @@ RootMySam/
 
 | Implementation | Package / version | Manager | Driver payload |
 |---|---|---|---|
-| `weishu` (default) | me.weishu.kernelsu v3.3.2 · 32767 (uapi 7) | bundled `payloads/ksu_official_v332/manager.apk` (official signature, installed in-app) | bundled `ksud` (embeds kernelsu.ko for each KMI) + `kernelsu.ko` (android15-6.6, with Samsung compat) |
-| `bakasu` | com.resukisu.resukisu v1.0.0 · 35341 (uapi 7) | bundled `payloads/ksu_bakasu_100/manager.apk` | bundled `kernelsu.ko` (android15-6.6, with Samsung compat) + `ksud` (taken from the BakaSU manager APK) |
+| `weishu` (default) | me.weishu.kernelsu v3.3.2 · 32767 (uapi 7) | not bundled — confirmation dialog opens `tiann/KernelSU` GitHub Releases in the browser | bundled `ksud` (embeds kernelsu.ko for each KMI) + `kernelsu.ko` (android15-6.6, with Samsung compat) |
+| `bakasu` | com.resukisu.resukisu v1.0.0 · 35341 (uapi 7) | not bundled — confirmation dialog opens `Baka-SU/BakaSU` GitHub Releases in the browser | bundled `kernelsu.ko` (android15-6.6, with Samsung compat) + `ksud` (taken from the BakaSU manager APK) |
 
 - Each implementation owns `/data/local/tmp/rootmysam/ksu/<key>/`; when its driver is missing the
   run **stops** instead of falling back to the other implementation.
